@@ -1,0 +1,3195 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>POS-касса • Витрина, Склад и Ревизия</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Шрифт Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Фолбэк-библиотека для сканирования штрихкодов через камеру -->
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #0d0d0f;
+            color: #f4f4f5;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: contain;
+        }
+        /* Тонкие скроллбары */
+        ::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #27272a;
+            border-radius: 4px;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Лазерная линия сканера */
+        @keyframes scanLine {
+            0% { top: 10%; opacity: 0.25; }
+            50% { top: 90%; opacity: 1; }
+            100% { top: 10%; opacity: 0.25; }
+        }
+        .scan-line {
+            position: absolute;
+            left: 6%;
+            right: 6%;
+            height: 2px;
+            background: #10b981;
+            box-shadow: 0 0 12px 2px rgba(16, 185, 129, 0.8);
+            animation: scanLine 2.1s ease-in-out infinite;
+            pointer-events: none;
+        }
+        /* Убираем стрелки у number input */
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+        .safe-bottom {
+            padding-bottom: env(safe-area-inset-bottom, 0px);
+        }
+        #html5-reader video {
+            width: 100% !important;
+            height: 100% !important;
+            object-fit: cover !important;
+            border-radius: 0.75rem;
+        }
+        #html5-reader__dashboard, #html5-reader__header_message {
+            display: none !important;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#0d0d0f] text-zinc-100 select-none">
+
+    <!-- Верхняя шапка -->
+    <header class="sticky top-0 z-30 bg-[#0d0d0f]/95 backdrop-blur-md border-b border-zinc-800/90 px-4 py-2.5 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg border border-emerald-500/40 flex items-center justify-center bg-emerald-500/10">
+                <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 7h2v10H3V7zm4 0h1v10H7V7zm3 0h2v10h-2V7zm4 0h1v10h-1V7zm3 0h2v10h-2V7zm4 0h1v10h-1V7z"/>
+                </svg>
+            </div>
+            <div>
+                <h1 id="header-title" class="text-sm font-semibold tracking-tight text-white leading-tight">Касса • Витрина</h1>
+                <p class="text-[11px] text-zinc-400 leading-tight flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                    <span>Офлайн • <span id="currency-badge">смн</span></span>
+                </p>
+            </div>
+        </div>
+        <button id="btn-open-settings" class="p-2 rounded-lg border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 active:scale-95 transition text-zinc-300" title="Настройки">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+            </svg>
+        </button>
+    </header>
+
+    <!-- Основной контент -->
+    <main class="flex-1 w-full max-w-4xl mx-auto px-3 pt-3 pb-36 overflow-y-auto">
+
+        <!-- ВКЛАДКА 1: КАССА (ВИТРИНА КАРТОЧЕК) -->
+        <section id="tab-pos" class="space-y-3">
+            <!-- Баннер режима добавления в активный заказ -->
+            <div id="pos-target-order-banner" class="hidden bg-amber-500/15 border border-amber-500/50 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <div class="text-[10px] uppercase tracking-wider font-semibold text-amber-400">Добавление в активный заказ</div>
+                    <div id="pos-target-order-name" class="text-sm font-bold text-white truncate">Гость</div>
+                </div>
+                <button id="btn-cancel-target-order" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-700 text-xs text-zinc-200 font-medium active:scale-95 transition shrink-0">
+                    Отмена
+                </button>
+            </div>
+
+            <!-- Поиск + кнопка сканера -->
+            <div class="flex gap-2">
+                <div class="relative flex-1">
+                    <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-zinc-400">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z"/>
+                        </svg>
+                    </div>
+                    <input
+                        id="pos-search"
+                        type="text"
+                        placeholder="Поиск или штрихкод..."
+                        class="w-full bg-zinc-900 border border-zinc-800 rounded-xl pl-9 pr-9 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500/70 select-text"
+                    >
+                    <button id="pos-search-clear" type="button" class="hidden absolute inset-y-0 right-0 pr-3 flex items-center text-zinc-500 hover:text-zinc-200">
+                        ×
+                    </button>
+                </div>
+                <button id="btn-scan-pos" type="button" class="px-3.5 py-2.5 rounded-xl bg-emerald-500 text-zinc-950 font-semibold text-xs flex items-center gap-1.5 active:scale-95 transition shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 9V6a2 2 0 012-2h3M15 4h3a2 2 0 012 2v3M21 15v3a2 2 0 01-2 2h-3M9 20H6a2 2 0 01-2-2v-3M7 12h10"/>
+                    </svg>
+                    <span>Скан</span>
+                </button>
+            </div>
+
+            <!-- Категории -->
+            <div id="pos-categories" class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                <!-- Рендерится через JS -->
+            </div>
+
+            <!-- Сетка витрины карточек товара -->
+            <div id="storefront-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+                <!-- Рендерится через JS -->
+            </div>
+        </section>
+
+        <!-- ВКЛАДКА: АКТИВНЫЕ ЗАКАЗЫ (СЧЕТА ГОСТЕЙ) И ДОЛЖНИКИ -->
+        <section id="tab-orders" class="hidden space-y-3">
+            <!-- Переключатель подвкладок: Активные / Должники -->
+            <div class="grid grid-cols-2 gap-1.5 bg-[#141417] p-1 rounded-xl border border-zinc-800">
+                <button id="orders-subtab-active" data-ord-sub="active" class="py-2 rounded-lg text-xs font-bold bg-amber-500 text-zinc-950 transition flex items-center justify-center gap-1.5">
+                    <span>Активные</span>
+                    <span id="subtab-active-count" class="px-1.5 py-0.2 rounded-full bg-zinc-950/20 text-[10px]">0</span>
+                </button>
+                <button id="orders-subtab-debts" data-ord-sub="debts" class="py-2 rounded-lg text-xs font-semibold text-zinc-400 transition flex items-center justify-center gap-1.5">
+                    <span>Должники</span>
+                    <span id="subtab-debts-count" class="px-1.5 py-0.2 rounded-full bg-zinc-800 text-zinc-300 text-[10px]">0</span>
+                </button>
+            </div>
+
+            <!-- Панель: Активные заказы -->
+            <div id="orders-panel-active" class="space-y-3">
+                <div class="flex items-center justify-between bg-[#141417] border border-zinc-800 rounded-xl px-3.5 py-2.5">
+                    <div>
+                        <h2 class="text-sm font-semibold text-white">Открытые счета гостей</h2>
+                        <p class="text-[11px] text-zinc-400">Оплачивают после окончания игры</p>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-[10px] text-zinc-400">Сумма в зале</div>
+                        <div class="text-sm font-bold text-amber-400"><span id="orders-total-sum">0.00</span> <span class="curr-label text-[10px] font-normal">смн</span></div>
+                    </div>
+                </div>
+
+                <div id="active-orders-list" class="space-y-3">
+                    <!-- Рендерится через JS -->
+                </div>
+            </div>
+
+            <!-- Панель: Книга должников -->
+            <div id="orders-panel-debts" class="hidden space-y-3">
+                <div class="flex items-center justify-between bg-[#141417] border border-zinc-800 rounded-xl px-3.5 py-2.5 gap-2">
+                    <div>
+                        <h2 class="text-sm font-semibold text-white">Книга должников</h2>
+                        <p class="text-[11px] text-zinc-400">Всего долгов: <strong class="text-rose-400"><span id="debts-total-sum">0.00</span> <span class="curr-label">смн</span></strong></p>
+                    </div>
+                    <button id="btn-add-manual-debt" class="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-semibold active:scale-95 transition shrink-0">
+                        + Записать долг
+                    </button>
+                </div>
+
+                <div id="debts-list" class="space-y-2.5">
+                    <!-- Рендерится через JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- ВКЛАДКА 2: СКЛАД И ТОВАРЫ -->
+        <section id="tab-products" class="hidden space-y-3">
+            <!-- Быстрые действия -->
+            <div class="grid grid-cols-2 gap-2">
+                <button id="btn-open-restock" class="py-3 px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold text-xs flex items-center justify-center gap-2 active:scale-95 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                    </svg>
+                    <span>Приход (Пополнение)</span>
+                </button>
+                <button id="btn-add-product" class="py-3 px-3 rounded-xl bg-white text-zinc-950 font-semibold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m6-6H6"/>
+                    </svg>
+                    <span>Новый товар</span>
+                </button>
+            </div>
+
+            <!-- Поиск по складу -->
+            <div class="relative">
+                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-zinc-400">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z"/>
+                    </svg>
+                </div>
+                <input
+                    id="products-search"
+                    type="text"
+                    placeholder="Найти товар на складе..."
+                    class="w-full bg-zinc-900 border border-zinc-800 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500/70 select-text"
+                >
+            </div>
+
+            <div class="flex items-center justify-between text-xs text-zinc-400 px-1">
+                <span>Позиций: <strong id="products-total-count" class="text-zinc-200">0</strong></span>
+                <span>На сумму: <strong id="products-total-value" class="text-emerald-400">0</strong> <span class="curr-label">смн</span></span>
+            </div>
+
+            <div id="products-list" class="space-y-2">
+                <!-- Рендерится через JS -->
+            </div>
+        </section>
+
+        <!-- ВКЛАДКА 3: ИНВЕНТАРИЗАЦИЯ (РЕВИЗИЯ) -->
+        <section id="tab-inventory" class="hidden space-y-3">
+            <div class="bg-[#141417] border border-zinc-800 rounded-xl p-3 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-sm font-semibold text-white">Ревизия остатков</h2>
+                        <p class="text-[11px] text-zinc-400">Сканируйте товары или вводите факт вручную</p>
+                    </div>
+                    <button id="btn-scan-inventory" class="px-3 py-2 rounded-xl bg-cyan-500 text-zinc-950 font-semibold text-xs flex items-center gap-1.5 active:scale-95 transition shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9V6a2 2 0 012-2h3M15 4h3a2 2 0 012 2v3M21 15v3a2 2 0 01-2 2h-3M9 20H6a2 2 0 01-2-2v-3M7 12h10"/>
+                        </svg>
+                        <span>Скан</span>
+                    </button>
+                </div>
+
+                <!-- Режим сканирования при ревизии -->
+                <div class="grid grid-cols-2 gap-1.5 pt-1">
+                    <button id="inv-mode-inc" class="py-1.5 px-2 rounded-lg text-[11px] font-medium border border-cyan-500/50 bg-cyan-500/15 text-cyan-300 transition">
+                        Скан: +1 к факту
+                    </button>
+                    <button id="inv-mode-input" class="py-1.5 px-2 rounded-lg text-[11px] font-medium border border-zinc-800 bg-zinc-900 text-zinc-400 transition">
+                        Скан: ввод числа
+                    </button>
+                </div>
+            </div>
+
+            <!-- Сводка расхождений -->
+            <div class="grid grid-cols-3 gap-2">
+                <div class="bg-[#141417] border border-zinc-800 rounded-xl p-2.5">
+                    <div class="text-[10px] text-zinc-400">Проверено</div>
+                    <div class="text-sm font-bold text-white mt-0.5"><span id="inv-checked-count">0</span> / <span id="inv-total-count" class="text-zinc-500">0</span></div>
+                </div>
+                <div class="bg-[#141417] border border-zinc-800 rounded-xl p-2.5">
+                    <div class="text-[10px] text-zinc-400">Разница (закуп)</div>
+                    <div id="inv-diff-cost" class="text-sm font-bold text-zinc-300 mt-0.5">0 смн</div>
+                </div>
+                <div class="bg-[#141417] border border-zinc-800 rounded-xl p-2.5">
+                    <div class="text-[10px] text-zinc-400">Разница (розн)</div>
+                    <div id="inv-diff-price" class="text-sm font-bold text-zinc-300 mt-0.5">0 смн</div>
+                </div>
+            </div>
+
+            <!-- Поиск по ревизии -->
+            <input
+                id="inventory-search"
+                type="text"
+                placeholder="Фильтр товаров в ревизии..."
+                class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-cyan-500/70 select-text"
+            >
+
+            <!-- Список товаров для ревизии -->
+            <div id="inventory-list" class="space-y-2">
+                <!-- Рендерится через JS -->
+            </div>
+
+            <!-- Кнопки управления ревизией -->
+            <div class="flex gap-2 pt-2">
+                <button id="btn-inv-reset" class="px-4 py-3 rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-300 text-xs font-medium active:scale-95 transition">
+                    Сброс
+                </button>
+                <button id="btn-inv-apply" disabled class="flex-1 py-3 rounded-xl bg-cyan-500 text-zinc-950 font-bold text-sm disabled:bg-zinc-800 disabled:text-zinc-500 active:scale-[0.98] transition">
+                    Применить инвентаризацию
+                </button>
+            </div>
+        </section>
+
+        <!-- ВКЛАДКА 4: ИСТОРИЯ И ОТЧЁТЫ -->
+        <section id="tab-history" class="hidden space-y-3">
+            <!-- Переключатель разделов истории -->
+            <div class="grid grid-cols-3 gap-1.5 bg-[#141417] p-1 rounded-xl border border-zinc-800">
+                <button data-hist="sales" class="hist-tab-btn py-2 rounded-lg text-xs font-semibold bg-white text-zinc-950 transition">
+                    Продажи
+                </button>
+                <button data-hist="restocks" class="hist-tab-btn py-2 rounded-lg text-xs font-medium text-zinc-400 transition">
+                    Приходы
+                </button>
+                <button data-hist="inventories" class="hist-tab-btn py-2 rounded-lg text-xs font-medium text-zinc-400 transition">
+                    Ревизии
+                </button>
+            </div>
+
+            <!-- Сводка за сегодня (видна на продажах) -->
+            <div id="history-sales-stats" class="grid grid-cols-3 gap-2">
+                <div class="bg-[#141417] border border-zinc-800 rounded-xl p-2.5">
+                    <div class="text-[10px] text-zinc-400">Чеков сегодня</div>
+                    <div id="stat-count" class="text-base font-bold text-white mt-0.5">0</div>
+                </div>
+                <div class="bg-[#141417] border border-zinc-800 rounded-xl p-2.5">
+                    <div class="text-[10px] text-zinc-400">Выручка</div>
+                    <div class="text-sm font-bold text-emerald-400 mt-0.5">
+                        <span id="stat-revenue">0</span> <span class="text-[10px] font-normal text-zinc-400 curr-label">смн</span>
+                    </div>
+                </div>
+                <div class="bg-[#141417] border border-zinc-800 rounded-xl p-2.5">
+                    <div class="text-[10px] text-zinc-400">Прибыль</div>
+                    <div class="text-sm font-bold text-cyan-400 mt-0.5">
+                        <span id="stat-profit">0</span> <span class="text-[10px] font-normal text-zinc-400 curr-label">смн</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Экспорт / Импорт -->
+            <div class="grid grid-cols-3 gap-1.5">
+                <button id="btn-export-db" class="py-2 px-2 rounded-xl border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-[11px] font-medium text-zinc-200 flex items-center justify-center gap-1 active:scale-95 transition">
+                    <span>JSON</span>
+                    <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a2 2 0 002 2h12a2 2 0 002-2v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    </svg>
+                </button>
+                <button id="btn-export-csv" class="py-2 px-2 rounded-xl border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-[11px] font-medium text-zinc-200 flex items-center justify-center gap-1 active:scale-95 transition">
+                    <span>CSV</span>
+                    <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a2 2 0 002 2h12a2 2 0 002-2v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    </svg>
+                </button>
+                <label class="py-2 px-2 rounded-xl border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-[11px] font-medium text-zinc-200 flex items-center justify-center gap-1 active:scale-95 transition cursor-pointer">
+                    <span>Импорт</span>
+                    <svg class="w-3.5 h-3.5 text-zinc-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a2 2 0 002 2h12a2 2 0 002-2v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                    </svg>
+                    <input id="input-import-db" type="file" accept=".json,application/json" class="hidden">
+                </label>
+            </div>
+
+            <!-- Контейнер списка истории -->
+            <div id="history-list" class="space-y-2">
+                <!-- Рендерится через JS -->
+            </div>
+        </section>
+    </main>
+
+    <!-- ЗАКРЕПЛЁННАЯ ПЛАШКА КОРЗИНЫ (только на вкладке Касса, когда корзина не пуста) -->
+    <div id="floating-cart-bar" class="hidden fixed bottom-[72px] left-3 right-3 z-30 max-w-lg mx-auto">
+        <button id="btn-open-cart" class="w-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 rounded-2xl px-4 py-3 shadow-xl shadow-black/50 flex items-center justify-between active:scale-[0.98] transition">
+            <div class="flex items-center gap-2.5">
+                <span id="floating-cart-count" class="w-6 h-6 rounded-full bg-zinc-950 text-emerald-400 text-xs font-bold flex items-center justify-center">0</span>
+                <span id="floating-cart-label" class="text-sm font-bold">Открыть корзину</span>
+            </div>
+            <div class="text-sm font-extrabold">
+                <span id="floating-cart-total">0.00</span> <span class="curr-label text-xs font-semibold">смн</span>
+            </div>
+        </button>
+    </div>
+
+    <!-- НИЖНЯЯ НАВИГАЦИЯ (5 вкладок) -->
+    <nav class="fixed bottom-0 left-0 right-0 z-30 bg-[#101012]/95 backdrop-blur-md border-t border-zinc-800/90 safe-bottom">
+        <div class="max-w-lg mx-auto grid grid-cols-5 h-16">
+            <button data-tab="pos" class="nav-btn flex flex-col items-center justify-center gap-1 text-emerald-400">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
+                </svg>
+                <span class="text-[10px] font-semibold">Касса</span>
+            </button>
+            <button data-tab="orders" class="nav-btn relative flex flex-col items-center justify-center gap-1 text-zinc-500">
+                <div class="relative">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    </svg>
+                    <span id="nav-orders-badge" class="hidden absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-zinc-950 text-[9px] font-extrabold flex items-center justify-center">0</span>
+                </div>
+                <span class="text-[10px] font-medium">Заказы</span>
+            </button>
+            <button data-tab="products" class="nav-btn flex flex-col items-center justify-center gap-1 text-zinc-500">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+                </svg>
+                <span class="text-[10px] font-medium">Склад</span>
+            </button>
+            <button data-tab="inventory" class="nav-btn flex flex-col items-center justify-center gap-1 text-zinc-500">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
+                </svg>
+                <span class="text-[10px] font-medium">Ревизия</span>
+            </button>
+            <button data-tab="history" class="nav-btn flex flex-col items-center justify-center gap-1 text-zinc-500">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                <span class="text-[10px] font-medium">История</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- ВЫДВИЖНОЙ ЛИСТ / МОДАЛКА КОРЗИНЫ -->
+    <div id="modal-cart" class="hidden fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center">
+        <div class="w-full max-w-lg bg-[#141417] border-t sm:border border-zinc-700 rounded-t-3xl sm:rounded-2xl max-h-[90vh] flex flex-col safe-bottom">
+            <div class="px-4 py-3.5 border-b border-zinc-800 flex items-center justify-between">
+                <div>
+                    <h3 class="text-base font-bold text-white">Корзина</h3>
+                    <p id="cart-modal-subtitle" class="text-[11px] text-zinc-400">0 позиций</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="btn-clear-cart" class="text-xs text-zinc-400 hover:text-rose-400 px-2 py-1 transition">Очистить</button>
+                    <button id="btn-close-cart" class="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <div id="cart-list" class="flex-1 overflow-y-auto divide-y divide-zinc-800/80 px-1">
+                <!-- Рендерится через JS -->
+            </div>
+
+            <div class="p-4 border-t border-zinc-800 space-y-3 bg-[#111113] rounded-b-none sm:rounded-b-2xl">
+                <div class="flex items-baseline justify-between">
+                    <span class="text-sm text-zinc-400">Итого к оплате</span>
+                    <span class="text-2xl font-bold text-white">
+                        <span id="cart-total">0.00</span> <span class="text-sm font-medium text-emerald-400 curr-label">смн</span>
+                    </span>
+                </div>
+
+                <!-- Переключатель режима: В активные заказы / Оплатить сразу -->
+                <div class="grid grid-cols-2 gap-1.5 bg-zinc-900 p-1 rounded-xl border border-zinc-800">
+                    <button id="cart-mode-order" class="py-2 rounded-lg text-xs font-bold bg-amber-500 text-zinc-950 transition">
+                        В активные заказы
+                    </button>
+                    <button id="cart-mode-pay" class="py-2 rounded-lg text-xs font-semibold text-zinc-400 transition">
+                        Оплатить сразу
+                    </button>
+                </div>
+
+                <!-- БЛОК 1: В активные заказы (Открыть счёт) -->
+                <div id="cart-panel-order" class="space-y-2.5">
+                    <div id="cart-existing-orders-wrap" class="hidden space-y-1">
+                        <label class="block text-[11px] text-zinc-400">Докинуть к открытому счёту:</label>
+                        <div id="cart-existing-orders-chips" class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+                    </div>
+                    <div class="space-y-1">
+                        <label class="block text-[11px] text-zinc-400">Быстрый выбор ПК / зала:</label>
+                        <div id="cart-pc-chips" class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-zinc-400 mb-1">Имя гостя / Номер ПК *</label>
+                        <input
+                            id="order-guest-name"
+                            type="text"
+                            placeholder="Напр. Али / ПК-5"
+                            class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-amber-500 select-text"
+                        >
+                    </div>
+                    <div>
+                        <input
+                            id="order-guest-note"
+                            type="text"
+                            placeholder="Заметка (необязательно): VIP зал, PS5..."
+                            class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-500 select-text"
+                        >
+                    </div>
+                    <button id="btn-save-active-order" disabled class="w-full py-3.5 rounded-xl bg-amber-500 text-zinc-950 font-bold text-sm disabled:bg-zinc-800 disabled:text-zinc-500 active:scale-[0.98] transition">
+                        В активные заказы (Открыть счёт)
+                    </button>
+                </div>
+
+                <!-- БЛОК 2: Оплатить сразу -->
+                <div id="cart-panel-pay" class="hidden space-y-2.5">
+                    <!-- Способ оплаты -->
+                    <div class="grid grid-cols-3 gap-2">
+                        <button data-pay="cash" class="pay-method-btn py-2 rounded-xl text-xs font-semibold border border-emerald-500 bg-emerald-500 text-zinc-950 transition">
+                            Наличные
+                        </button>
+                        <button data-pay="card" class="pay-method-btn py-2 rounded-xl text-xs font-semibold border border-zinc-700 bg-zinc-900 text-zinc-300 transition">
+                            Карта
+                        </button>
+                        <button data-pay="debt" class="pay-method-btn py-2 rounded-xl text-xs font-semibold border border-zinc-700 bg-zinc-900 text-zinc-300 transition">
+                            В долг
+                        </button>
+                    </div>
+
+                    <!-- Получено и сдача -->
+                    <div id="cash-calc-box" class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-[11px] text-zinc-400 mb-1">Получено</label>
+                            <input
+                                id="cash-received"
+                                type="number"
+                                inputmode="decimal"
+                                step="any"
+                                placeholder="0"
+                                class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-base font-semibold text-white focus:outline-none focus:border-emerald-500 select-text"
+                            >
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-zinc-400 mb-1">Сдача</label>
+                            <div class="w-full bg-zinc-900/60 border border-zinc-800 rounded-xl px-3 py-2 text-base font-semibold text-zinc-200 flex items-center justify-between">
+                                <span id="cash-change">0.00</span>
+                                <span class="text-xs text-zinc-500 curr-label">смн</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Поле имени должника при оплате сразу «В долг» -->
+                    <div id="cart-debt-box" class="hidden space-y-1.5">
+                        <label class="block text-[11px] text-rose-400 font-medium">Имя должника / ПК *</label>
+                        <input id="cart-debt-guest" type="text" placeholder="Напр. Али / ПК-5" class="w-full bg-zinc-900 border border-rose-500/40 rounded-xl px-3 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-rose-500 select-text">
+                        <input id="cart-debt-note" type="text" placeholder="Комментарий (необязательно)" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-rose-500 select-text">
+                    </div>
+
+                    <button id="btn-checkout" disabled class="w-full py-3.5 rounded-xl bg-emerald-500 text-zinc-950 font-bold text-base disabled:bg-zinc-800 disabled:text-zinc-500 active:scale-[0.98] transition">
+                        Оплатить сразу
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: ОПЛАТИТЬ И ЗАКРЫТЬ АКТИВНЫЙ ЗАКАЗ -->
+    <div id="modal-pay-order" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center">
+        <div class="w-full max-w-md bg-[#141417] border-t sm:border border-zinc-700 rounded-t-3xl sm:rounded-2xl p-4 space-y-3.5 safe-bottom">
+            <div class="flex items-center justify-between border-b border-zinc-800 pb-2.5">
+                <div>
+                    <h3 class="text-base font-bold text-white">Оплата заказа</h3>
+                    <p id="pay-order-guest-label" class="text-xs text-amber-400 font-medium">Гость</p>
+                </div>
+                <button id="btn-close-pay-order" class="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="flex items-baseline justify-between bg-zinc-900/70 border border-zinc-800 rounded-xl px-3.5 py-2.5">
+                <span class="text-sm text-zinc-400">К оплате</span>
+                <span class="text-2xl font-bold text-white"><span id="pay-order-total">0.00</span> <span class="text-sm font-normal text-emerald-400 curr-label">смн</span></span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+                <button data-order-pay="cash" class="order-pay-method-btn py-2.5 rounded-xl text-xs font-semibold border border-emerald-500 bg-emerald-500 text-zinc-950 transition">
+                    Наличные
+                </button>
+                <button data-order-pay="card" class="order-pay-method-btn py-2.5 rounded-xl text-xs font-semibold border border-zinc-700 bg-zinc-900 text-zinc-300 transition">
+                    Карта
+                </button>
+                <button data-order-pay="debt" class="order-pay-method-btn py-2.5 rounded-xl text-xs font-semibold border border-zinc-700 bg-zinc-900 text-zinc-300 transition">
+                    В долг
+                </button>
+            </div>
+
+            <div id="order-cash-calc-box" class="grid grid-cols-2 gap-2.5">
+                <div>
+                    <label class="block text-[11px] text-zinc-400 mb-1">Получено</label>
+                    <input id="order-cash-received" type="number" inputmode="decimal" step="any" placeholder="0" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-base font-semibold text-white focus:outline-none focus:border-emerald-500 select-text">
+                </div>
+                <div>
+                    <label class="block text-[11px] text-zinc-400 mb-1">Сдача</label>
+                    <div class="w-full bg-zinc-900/60 border border-zinc-800 rounded-xl px-3 py-2.5 text-base font-semibold text-zinc-200 flex items-center justify-between">
+                        <span id="order-cash-change">0.00</span>
+                        <span class="text-xs text-zinc-500 curr-label">смн</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Поле имени должника при оплате активного заказа «В долг» -->
+            <div id="order-debt-box" class="hidden space-y-1.5">
+                <label class="block text-[11px] text-rose-400 font-medium">Записать долг на имя *</label>
+                <input id="order-debt-guest" type="text" placeholder="Имя гостя / ПК" class="w-full bg-zinc-900 border border-rose-500/40 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-rose-500 select-text">
+                <input id="order-debt-note" type="text" placeholder="Комментарий (напр. принесёт завтра)" class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-rose-500 select-text">
+            </div>
+
+            <button id="btn-confirm-pay-order" class="w-full py-3.5 rounded-xl bg-emerald-500 text-zinc-950 font-bold text-sm active:scale-[0.98] transition">
+                Подтвердить оплату и закрыть
+            </button>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: ПЕРЕСАДИТЬ / ИЗМЕНИТЬ ЗАКАЗ -->
+    <div id="modal-edit-order" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center">
+        <div class="w-full max-w-sm bg-[#141417] border-t sm:border border-zinc-700 rounded-t-3xl sm:rounded-2xl p-4 space-y-3.5 safe-bottom">
+            <div class="flex items-center justify-between border-b border-zinc-800 pb-2.5">
+                <h3 class="text-base font-bold text-white">Пересадить / Изменить</h3>
+                <button id="btn-close-edit-order" class="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="space-y-2.5">
+                <div class="space-y-1">
+                    <label class="block text-[11px] text-zinc-400">Быстрый выбор ПК / зала:</label>
+                    <div id="edit-pc-chips" class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+                </div>
+                <div>
+                    <label class="block text-[11px] text-zinc-400 mb-1">Имя гостя / Номер ПК *</label>
+                    <input id="edit-order-name" type="text" placeholder="Напр. Али / ПК-12" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500 select-text">
+                </div>
+                <div>
+                    <label class="block text-[11px] text-zinc-400 mb-1">Заметка</label>
+                    <input id="edit-order-note" type="text" placeholder="VIP зал, пересел с ПК-4..." class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-amber-500 select-text">
+                </div>
+            </div>
+            <button id="btn-save-edit-order" class="w-full py-3 rounded-xl bg-amber-500 text-zinc-950 font-bold text-sm active:scale-[0.98] transition">
+                Сохранить изменения
+            </button>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: ОБЪЕДИНИТЬ СЧЕТА -->
+    <div id="modal-merge-order" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center">
+        <div class="w-full max-w-sm bg-[#141417] border-t sm:border border-zinc-700 rounded-t-3xl sm:rounded-2xl p-4 space-y-3 safe-bottom max-h-[80vh] flex flex-col">
+            <div class="flex items-center justify-between border-b border-zinc-800 pb-2.5">
+                <div>
+                    <h3 class="text-base font-bold text-white">Объединить счёт</h3>
+                    <p class="text-[11px] text-zinc-400">Перенести всё в <strong id="merge-source-name" class="text-amber-400"></strong></p>
+                </div>
+                <button id="btn-close-merge-order" class="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <p class="text-xs text-zinc-400">Выберите заказ, который нужно влить в текущий (старый счёт удалится, товары суммируются):</p>
+            <div id="merge-orders-list" class="flex-1 overflow-y-auto space-y-2"></div>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: РАЗДЕЛИТЬ СЧЁТ -->
+    <div id="modal-split-order" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center">
+        <div class="w-full max-w-md bg-[#141417] border-t sm:border border-zinc-700 rounded-t-3xl sm:rounded-2xl max-h-[90vh] flex flex-col safe-bottom">
+            <div class="px-4 py-3 border-b border-zinc-800 flex items-center justify-between">
+                <div>
+                    <h3 class="text-base font-bold text-white">Разделить счёт</h3>
+                    <p class="text-[11px] text-amber-400 font-medium" id="split-source-name">Гость</p>
+                </div>
+                <button id="btn-close-split-order" class="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="px-4 pt-2.5 pb-1 text-[11px] text-zinc-400">Выберите количество позиций для отделения:</div>
+            <div id="split-items-list" class="flex-1 overflow-y-auto divide-y divide-zinc-800/80 px-3"></div>
+
+            <div class="p-4 border-t border-zinc-800 bg-[#111113] space-y-3 rounded-b-none sm:rounded-b-2xl">
+                <div class="flex items-baseline justify-between">
+                    <span class="text-xs text-zinc-400">Выбрано к отделению</span>
+                    <span class="text-lg font-bold text-white"><span id="split-selected-total">0.00</span> <span class="text-xs text-emerald-400 curr-label">смн</span></span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-1.5 bg-zinc-900 p-1 rounded-xl border border-zinc-800">
+                    <button id="split-mode-new" class="py-2 rounded-lg text-xs font-bold bg-amber-500 text-zinc-950 transition">В новый счёт</button>
+                    <button id="split-mode-pay" class="py-2 rounded-lg text-xs font-semibold text-zinc-400 transition">Оплатить сразу</button>
+                </div>
+
+                <div id="split-panel-new" class="space-y-2">
+                    <input id="split-new-guest" type="text" placeholder="Имя гостя / ПК для нового счёта *" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500 select-text">
+                    <button id="btn-split-to-new" class="w-full py-3 rounded-xl bg-amber-500 text-zinc-950 font-bold text-sm active:scale-[0.98] transition">
+                        Перенести в новый счёт
+                    </button>
+                </div>
+
+                <div id="split-panel-pay" class="hidden space-y-2.5">
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <button data-split-pay="cash" class="split-pay-btn py-2 rounded-xl text-xs font-semibold border border-emerald-500 bg-emerald-500 text-zinc-950">Наличные</button>
+                        <button data-split-pay="card" class="split-pay-btn py-2 rounded-xl text-xs font-semibold border border-zinc-700 bg-zinc-900 text-zinc-300">Карта</button>
+                        <button data-split-pay="debt" class="split-pay-btn py-2 rounded-xl text-xs font-semibold border border-zinc-700 bg-zinc-900 text-zinc-300">В долг</button>
+                    </div>
+                    <div id="split-cash-box" class="grid grid-cols-2 gap-2">
+                        <input id="split-cash-received" type="number" inputmode="decimal" step="any" placeholder="Получено" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500 select-text">
+                        <div class="w-full bg-zinc-900/60 border border-zinc-800 rounded-xl px-3 py-2 text-sm font-semibold text-zinc-200 flex items-center justify-between">
+                            <span id="split-cash-change">0.00</span>
+                            <span class="text-[10px] text-zinc-500 curr-label">смн</span>
+                        </div>
+                    </div>
+                    <div id="split-debt-box" class="hidden">
+                        <input id="split-debt-guest" type="text" placeholder="Имя должника / ПК *" class="w-full bg-zinc-900 border border-rose-500/40 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-rose-500 select-text">
+                    </div>
+                    <button id="btn-split-pay-now" class="w-full py-3 rounded-xl bg-emerald-500 text-zinc-950 font-bold text-sm active:scale-[0.98] transition">
+                        Оплатить выбранное
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: ДОБАВИТЬ ДОЛГ ВРУЧНУЮ -->
+    <div id="modal-manual-debt" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center">
+        <div class="w-full max-w-sm bg-[#141417] border-t sm:border border-zinc-700 rounded-t-3xl sm:rounded-2xl p-4 space-y-3 safe-bottom">
+            <div class="flex items-center justify-between border-b border-zinc-800 pb-2.5">
+                <h3 class="text-base font-bold text-white">Записать долг</h3>
+                <button id="btn-close-manual-debt" class="p-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="space-y-2.5">
+                <div>
+                    <label class="block text-[11px] text-zinc-400 mb-1">Имя гостя / ПК *</label>
+                    <input id="manual-debt-name" type="text" placeholder="Напр. Рустам" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-rose-500 select-text">
+                </div>
+                <div>
+                    <label class="block text-[11px] text-zinc-400 mb-1">Сумма долга (<span class="curr-label">смн</span>) *</label>
+                    <input id="manual-debt-amount" type="number" inputmode="decimal" step="any" min="0.01" placeholder="0.00" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-rose-500 select-text">
+                </div>
+                <div>
+                    <label class="block text-[11px] text-zinc-400 mb-1">Комментарий</label>
+                    <input id="manual-debt-note" type="text" placeholder="За что долг..." class="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-rose-500 select-text">
+                </div>
+            </div>
+            <button id="btn-save-manual-debt" class="w-full py-3 rounded-xl bg-rose-500 text-white font-bold text-sm active:scale-[0.98] transition">
+                Сохранить в должники
+            </button>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: ЧАСТИЧНАЯ ОПЛАТА ДОЛГА -->
+    <div id="modal-partial-debt" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-xs bg-[#141417] border border-zinc-700 rounded-2xl p-4 space-y-3">
+            <div>
+                <h3 class="text-sm font-bold text-white">Частичная оплата</h3>
+                <p id="partial-debt-info" class="text-xs text-zinc-400 mt-0.5">Остаток долга: 0 смн</p>
+            </div>
+            <input id="partial-debt-amount" type="number" inputmode="decimal" step="any" min="0.01" placeholder="Сумма погашения" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-lg font-bold text-white text-center focus:outline-none focus:border-emerald-500 select-text">
+            <div class="grid grid-cols-2 gap-2">
+                <button id="btn-partial-debt-cancel" class="py-2.5 rounded-xl border border-zinc-700 bg-zinc-900 text-xs text-zinc-300">Отмена</button>
+                <button id="btn-partial-debt-save" class="py-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold">Погасить</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: ПОДТВЕРЖДЕНИЕ ОТМЕНЫ ЗАКАЗА -->
+    <div id="modal-cancel-order" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-xs bg-[#141417] border border-zinc-700 rounded-2xl p-5 space-y-4 text-center">
+            <h3 class="text-base font-bold text-white">Отменить заказ?</h3>
+            <p class="text-xs text-zinc-400">Все товары из счёта <strong id="cancel-order-name" class="text-white"></strong> будут возвращены на склад.</p>
+            <div class="grid grid-cols-2 gap-2">
+                <button id="btn-cancel-order-no" class="py-2.5 rounded-xl border border-zinc-700 bg-zinc-900 text-xs font-medium text-zinc-300">Нет</button>
+                <button id="btn-cancel-order-yes" class="py-2.5 rounded-xl bg-rose-500 text-white text-xs font-bold">Да, отменить</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: ПРИХОД (ПОПОЛНЕНИЕ ТОВАРА) -->
+    <div id="modal-restock" class="hidden fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center">
+        <div class="w-full max-w-lg bg-[#141417] border-t sm:border border-zinc-700 rounded-t-3xl sm:rounded-2xl p-4 space-y-3.5 safe-bottom max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-zinc-800 pb-3">
+                <h3 class="text-base font-bold text-white">Приход товара на склад</h3>
+                <button id="btn-close-restock" class="p-1.5 rounded-lg text-zinc-400 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <form id="form-restock" class="space-y-3">
+                <div>
+                    <label class="block text-xs text-zinc-400 mb-1">Товар *</label>
+                    <div class="flex gap-2">
+                        <select id="restock-product" required class="flex-1 bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500">
+                            <!-- Опции из JS -->
+                        </select>
+                        <button type="button" id="btn-scan-restock" class="px-3 py-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 text-xs font-medium active:scale-95">
+                            Скан
+                        </button>
+                    </div>
+                    <p id="restock-current-stock" class="text-[11px] text-zinc-400 mt-1">Текущий остаток: —</p>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-xs text-zinc-400 mb-1">Количество прихода *</label>
+                        <input id="restock-qty" type="number" inputmode="decimal" step="any" min="0.01" required placeholder="+10" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 select-text">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-zinc-400 mb-1">Новая закупка (<span class="curr-label">смн</span>)</label>
+                        <input id="restock-cost" type="number" inputmode="decimal" step="any" min="0" placeholder="Без изменений" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 select-text">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs text-zinc-400 mb-1">Поставщик / комментарий</label>
+                    <input id="restock-note" type="text" placeholder="Напр. База Корвон, накладная №12" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 select-text">
+                </div>
+
+                <button type="submit" class="w-full py-3.5 rounded-xl bg-emerald-500 text-zinc-950 font-bold text-sm active:scale-[0.98] transition">
+                    Оприходовать товар
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: ДОБАВИТЬ / РЕДАКТИРОВАТЬ ТОВАР -->
+    <div id="modal-product" class="hidden fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center">
+        <div class="w-full max-w-lg bg-[#141417] border-t sm:border border-zinc-700 rounded-t-3xl sm:rounded-2xl p-4 space-y-3 safe-bottom max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-zinc-800 pb-2.5">
+                <h3 id="product-modal-title" class="text-base font-bold text-white">Новый товар</h3>
+                <button id="btn-close-product-modal" class="p-1.5 rounded-lg text-zinc-400 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <form id="form-product" class="space-y-3">
+                <input type="hidden" id="prod-id">
+                <input type="hidden" id="prod-image-data">
+
+                <!-- Загрузка фото с телефона -->
+                <div class="flex items-center gap-3">
+                    <div id="prod-photo-preview" class="w-16 h-16 rounded-xl border border-zinc-700 bg-zinc-900 overflow-hidden flex items-center justify-center shrink-0 text-zinc-500 text-xs">
+                        Фото
+                    </div>
+                    <div class="flex-1 flex flex-wrap gap-2">
+                        <label class="px-3 py-2 rounded-xl border border-zinc-700 bg-zinc-900 text-xs font-medium text-white cursor-pointer active:scale-95 transition">
+                            Загрузить фото
+                            <input id="prod-photo-input" type="file" accept="image/*" class="hidden">
+                        </label>
+                        <button type="button" id="btn-remove-photo" class="hidden px-3 py-2 rounded-xl border border-zinc-800 text-xs text-rose-400">
+                            Убрать
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs text-zinc-400 mb-1">Название товара *</label>
+                    <input id="prod-name" type="text" required placeholder="Напр. Молоко 1л" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 select-text">
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-xs text-zinc-400 mb-1">Категория</label>
+                        <input id="prod-category" list="category-suggestions" type="text" placeholder="Бакалея" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 select-text">
+                        <datalist id="category-suggestions">
+                            <option value="Напитки">
+                            <option value="Выпечка">
+                            <option value="Бакалея">
+                            <option value="Молочное">
+                            <option value="Хозтовары">
+                            <option value="Снеки">
+                        </datalist>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-zinc-400 mb-1">Остаток (шт / кг)</label>
+                        <input id="prod-stock" type="number" inputmode="decimal" step="any" placeholder="0" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 select-text">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs text-zinc-400 mb-1">Штрихкод</label>
+                    <div class="flex gap-2">
+                        <input id="prod-barcode" type="text" placeholder="Сканируйте или введите" class="flex-1 bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 select-text">
+                        <button type="button" id="btn-scan-for-product" class="px-3.5 py-2.5 rounded-xl border border-zinc-600 bg-zinc-800 text-white text-xs font-medium active:scale-95 transition">
+                            Камера
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-xs text-zinc-400 mb-1">Закупка (<span class="curr-label">смн</span>)</label>
+                        <input id="prod-cost" type="number" inputmode="decimal" step="any" min="0" placeholder="0" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 select-text">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-zinc-400 mb-1">Продажа * (<span class="curr-label">смн</span>)</label>
+                        <input id="prod-price" type="number" inputmode="decimal" step="any" min="0" required placeholder="0" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 select-text">
+                    </div>
+                </div>
+
+                <div class="flex gap-2 pt-1">
+                    <button type="button" id="btn-delete-product" class="hidden px-4 py-3 rounded-xl border border-rose-500/40 bg-rose-500/10 text-rose-300 text-sm font-medium active:scale-95 transition">
+                        Удалить
+                    </button>
+                    <button type="submit" class="flex-1 py-3 rounded-xl bg-white text-zinc-950 font-bold text-sm active:scale-[0.98] transition">
+                        Сохранить товар
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: СКАНЕР ШТРИХКОДОВ -->
+    <div id="modal-scanner" class="hidden fixed inset-0 z-50 bg-black/95 flex flex-col">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-zinc-800 bg-zinc-950">
+            <div>
+                <h2 class="text-sm font-semibold text-white">Сканирование штрихкода</h2>
+                <p id="scanner-engine-label" class="text-[11px] text-zinc-400">Запуск камеры...</p>
+            </div>
+            <button id="btn-close-scanner" class="p-2 rounded-lg border border-zinc-700 bg-zinc-900 text-white active:scale-95">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+            </button>
+        </div>
+
+        <div class="flex-1 flex flex-col items-center justify-center p-4 gap-4 overflow-y-auto">
+            <div class="relative w-full max-w-sm aspect-[4/3] bg-zinc-900 border border-zinc-700 rounded-xl overflow-hidden flex items-center justify-center">
+                <video id="native-video" class="hidden w-full h-full object-cover" playsinline muted autoplay></video>
+                <div id="html5-reader" class="hidden w-full h-full"></div>
+                <div id="scanner-overlay" class="hidden absolute inset-0 pointer-events-none">
+                    <div class="scan-line"></div>
+                    <div class="absolute inset-6 border border-emerald-400/40 rounded-lg"></div>
+                </div>
+                <div id="scanner-error-box" class="hidden p-5 text-center space-y-2">
+                    <p id="scanner-error-text" class="text-sm text-zinc-200 font-medium"></p>
+                    <p class="text-xs text-zinc-400">Для камеры требуется <b>HTTPS</b> или localhost. Используйте ручной ввод ниже.</p>
+                </div>
+            </div>
+
+            <div class="w-full max-w-sm space-y-2">
+                <label class="block text-xs text-zinc-400">Или введите штрихкод вручную:</label>
+                <div class="flex gap-2">
+                    <input
+                        id="manual-barcode-input"
+                        type="text"
+                        inputmode="numeric"
+                        placeholder="Например: 4870001000011"
+                        class="flex-1 bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500 select-text"
+                    >
+                    <button id="btn-manual-barcode-ok" class="px-5 py-3 rounded-xl bg-emerald-500 text-zinc-950 font-semibold text-sm active:scale-95 transition">
+                        ОК
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: БЫСТРЫЙ ВВОД ФАКТА ПРИ ИНВЕНТАРИЗАЦИИ -->
+    <div id="modal-inv-input" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-xs bg-[#141417] border border-zinc-700 rounded-2xl p-4 space-y-3">
+            <div>
+                <h3 id="inv-input-title" class="text-sm font-bold text-white truncate">Товар</h3>
+                <p id="inv-input-stock" class="text-xs text-zinc-400">По учёту: 0</p>
+            </div>
+            <input id="inv-input-value" type="number" inputmode="decimal" step="any" min="0" placeholder="Фактический остаток" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-lg font-bold text-white text-center focus:outline-none focus:border-cyan-500 select-text">
+            <div class="grid grid-cols-2 gap-2">
+                <button id="btn-inv-input-cancel" class="py-2.5 rounded-xl border border-zinc-700 bg-zinc-900 text-xs text-zinc-300">Отмена</button>
+                <button id="btn-inv-input-save" class="py-2.5 rounded-xl bg-cyan-500 text-zinc-950 text-xs font-bold">Записать</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: НЕИЗВЕСТНЫЙ ШТРИХКОД -->
+    <div id="modal-unknown" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-sm bg-[#141417] border border-zinc-700 rounded-2xl p-5 space-y-4 text-center">
+            <h3 class="text-base font-semibold text-white">Товар не найден</h3>
+            <p class="text-xs text-zinc-400">Штрихкод <strong id="unknown-barcode-text" class="text-white"></strong> отсутствует в базе. Создать новый товар?</p>
+            <div class="grid grid-cols-2 gap-2.5">
+                <button id="btn-unknown-cancel" class="py-2.5 rounded-xl border border-zinc-700 bg-zinc-900 text-sm text-zinc-300 font-medium">Отмена</button>
+                <button id="btn-unknown-create" class="py-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-sm font-bold">Создать</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: НАСТРОЙКИ -->
+    <div id="modal-settings" class="hidden fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-sm bg-[#141417] border border-zinc-700 rounded-2xl p-5 space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-semibold text-white">Настройки</h3>
+                <button id="btn-close-settings" class="p-1 text-zinc-400 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <div>
+                <label class="block text-xs text-zinc-400 mb-1.5">Подпись валюты</label>
+                <input id="setting-currency" type="text" maxlength="8" placeholder="смн" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 select-text">
+            </div>
+            <button id="btn-save-settings" class="w-full py-2.5 rounded-xl bg-emerald-500 text-zinc-950 font-semibold text-sm active:scale-95 transition">Сохранить</button>
+        </div>
+    </div>
+
+    <!-- ВСПЛЫВАЮЩЕЕ УВЕДОМЛЕНИЕ -->
+    <div id="toast" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-zinc-100 text-zinc-950 text-xs font-semibold shadow-xl border border-white max-w-[90vw] text-center"></div>
+
+    <script>
+        (function() {
+            'use strict';
+
+            const STORAGE_KEY = 'offline_pos_db_v3';
+
+            const DEFAULT_PRODUCTS = [
+                { id: 'p1', name: 'Gorilla Energy 0.45л', category: 'Напитки', barcode: '4607000000011', cost: 7.5, price: 12, stock: 24, image: '' },
+                { id: 'p2', name: 'Flash Up 0.45л', category: 'Напитки', barcode: '4607000000028', cost: 7, price: 11, stock: 20, image: '' },
+                { id: 'p3', name: 'Чипсы Lay\'s 140г', category: 'Снеки', barcode: '4607000000035', cost: 11, price: 16, stock: 15, image: '' },
+                { id: 'p4', name: 'Coca-Cola 0.5л', category: 'Напитки', barcode: '5449000000996', cost: 5, price: 8, stock: 30, image: '' },
+                { id: 'p5', name: 'Вода без газа 0.5л', category: 'Напитки', barcode: '4870001000035', cost: 2, price: 4, stock: 40, image: '' },
+                { id: 'p6', name: 'Сухарики ХрусTeam', category: 'Снеки', barcode: '4607000000042', cost: 4, price: 7, stock: 18, image: '' },
+                { id: 'p7', name: 'Кофе 3в1 (стакан)', category: 'Напитки', barcode: '4607000000059', cost: 2.5, price: 6, stock: 35, image: '' },
+                { id: 'p8', name: 'Snickers Super', category: 'Снеки', barcode: '4607000000066', cost: 6, price: 9, stock: 16, image: '' }
+            ];
+
+            // Цвета-заглушки по категориям
+            const CATEGORY_STYLES = {
+                'Напитки':   { bg: 'from-cyan-950 to-zinc-900',   text: 'text-cyan-300',    emoji: '🥤' },
+                'Выпечка':   { bg: 'from-amber-950 to-zinc-900',  text: 'text-amber-300',   emoji: '🥖' },
+                'Бакалея':   { bg: 'from-emerald-950 to-zinc-900',text: 'text-emerald-300', emoji: '🛍️' },
+                'Молочное':  { bg: 'from-sky-950 to-zinc-900',    text: 'text-sky-300',     emoji: '🥛' },
+                'Хозтовары': { bg: 'from-zinc-800 to-zinc-900',   text: 'text-zinc-300',    emoji: '🧼' },
+                'Снеки':     { bg: 'from-orange-950 to-zinc-900', text: 'text-orange-300',  emoji: '🍿' }
+            };
+
+            let state = {
+                currency: 'смн',
+                products: [],
+                sales: [],
+                activeOrders: [], // [{ id, guestName, note, createdAt, items: [{productId,name,price,cost,qty}] }]
+                debts: [], // [{ id, guestName, amount, note, date, items: [] }]
+                restocks: [],
+                inventories: [],
+                cart: [],
+                cartMode: 'order', // 'order' | 'pay'
+                ordersSubTab: 'active', // 'active' | 'debts'
+                targetOrderId: null, // если добавляем товары к существующему активному заказу
+                paymentMethod: 'cash',
+                orderPayMethod: 'cash',
+                splitPayMethod: 'cash',
+                selectedCategory: 'Все',
+                historyTab: 'sales',
+                inventoryDraft: {},
+                inventoryScanMode: 'inc'
+            };
+
+            let scannerMode = 'pos';
+            let nativeStream = null;
+            let nativeInterval = null;
+            let html5QrCode = null;
+            let lastScanTime = 0;
+            let pendingUnknownBarcode = '';
+            let pendingInvProductId = null;
+            let pendingPayOrderId = null;
+            let pendingCancelOrderId = null;
+            let pendingEditOrderId = null;
+            let pendingMergeSourceId = null;
+            let pendingSplitOrderId = null;
+            let splitQtyDraft = {}; // { idx: qty }
+            let pendingPartialDebtId = null;
+            let expandedOrderIds = new Set(); // Какие активные заказы раскрыты
+            let expandedDebtIds = new Set(); // Какие долги раскрыты
+            let toastTimer = null;
+
+            const PC_PRESETS = [
+                'ПК-1', 'ПК-2', 'ПК-3', 'ПК-4', 'ПК-5',
+                'ПК-6', 'ПК-7', 'ПК-8', 'ПК-9', 'ПК-10',
+                'VIP-1', 'VIP-2', 'PS5-1', 'PS5-2'
+            ];
+
+            // --- Утилиты ---
+            function fmt(num) {
+                const n = Number(num) || 0;
+                return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.00$/, '');
+            }
+            function fmtMoney(num) {
+                return (Number(num) || 0).toFixed(2);
+            }
+            function uid(prefix = 'id') {
+                return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+            }
+            function escapeHtml(str) {
+                return String(str || '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
+            function showToast(msg) {
+                const el = document.getElementById('toast');
+                el.textContent = msg;
+                el.classList.remove('hidden');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
+            }
+            function beepAndVibrate() {
+                try { if (navigator.vibrate) navigator.vibrate(60); } catch (_) {}
+                try {
+                    const Ctx = window.AudioContext || window.webkitAudioContext;
+                    if (!Ctx) return;
+                    const ctx = new Ctx();
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(1040, ctx.currentTime);
+                    gain.gain.setValueAtTime(0.1, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.11);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.11);
+                } catch (_) {}
+            }
+
+            // --- Работа с localStorage ---
+            function loadDB() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('offline_pos_db_v2') || localStorage.getItem('offline_pos_db_v1');
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        state.currency = parsed.currency || 'смн';
+                        state.products = Array.isArray(parsed.products) ? parsed.products : [...DEFAULT_PRODUCTS];
+                        state.sales = Array.isArray(parsed.sales) ? parsed.sales : [];
+                        state.activeOrders = Array.isArray(parsed.activeOrders) ? parsed.activeOrders : [];
+                        state.debts = Array.isArray(parsed.debts) ? parsed.debts : [];
+                        state.restocks = Array.isArray(parsed.restocks) ? parsed.restocks : [];
+                        state.inventories = Array.isArray(parsed.inventories) ? parsed.inventories : [];
+                    } else {
+                        state.products = [...DEFAULT_PRODUCTS];
+                        saveDB();
+                    }
+                } catch (e) {
+                    state.products = [...DEFAULT_PRODUCTS];
+                }
+            }
+            function saveDB() {
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                        currency: state.currency,
+                        products: state.products,
+                        sales: state.sales,
+                        activeOrders: state.activeOrders,
+                        debts: state.debts,
+                        restocks: state.restocks,
+                        inventories: state.inventories
+                    }));
+                } catch (e) {
+                    showToast('Память браузера заполнена');
+                }
+            }
+            function updateCurrencyLabels() {
+                document.querySelectorAll('.curr-label').forEach(el => el.textContent = state.currency);
+                document.getElementById('currency-badge').textContent = state.currency;
+                updateOrdersBadge();
+            }
+
+            function updateOrdersBadge() {
+                const badge = document.getElementById('nav-orders-badge');
+                const count = state.activeOrders.length;
+                if (badge) {
+                    badge.textContent = count;
+                    badge.classList.toggle('hidden', count === 0);
+                }
+                const subAct = document.getElementById('subtab-active-count');
+                const subDebt = document.getElementById('subtab-debts-count');
+                if (subAct) subAct.textContent = state.activeOrders.length;
+                if (subDebt) subDebt.textContent = state.debts.length;
+            }
+
+            // --- Навигация ---
+            let activeTab = 'pos';
+            function switchTab(tabName) {
+                activeTab = tabName;
+                const titles = {
+                    pos: 'Касса • Витрина',
+                    orders: 'Активные заказы',
+                    products: 'Склад и товары',
+                    inventory: 'Инвентаризация',
+                    history: 'История и отчёты'
+                };
+                document.getElementById('header-title').textContent = titles[tabName] || 'Касса';
+
+                ['pos', 'orders', 'products', 'inventory', 'history'].forEach(name => {
+                    document.getElementById(`tab-${name}`).classList.toggle('hidden', name !== tabName);
+                });
+
+                document.querySelectorAll('.nav-btn').forEach(btn => {
+                    const active = btn.dataset.tab === tabName;
+                    btn.classList.toggle('text-emerald-400', active);
+                    btn.classList.toggle('text-zinc-500', !active);
+                    const label = btn.querySelector('span:not(#nav-orders-badge)');
+                    if (label) {
+                        label.classList.toggle('font-semibold', active);
+                        label.classList.toggle('font-medium', !active);
+                    }
+                });
+
+                updateFloatingCartBar();
+                updateTargetOrderBanner();
+                if (tabName === 'pos') renderStorefront();
+                if (tabName === 'orders') renderOrdersTab();
+                if (tabName === 'products') renderProducts();
+                if (tabName === 'inventory') renderInventory();
+                if (tabName === 'history') renderHistory();
+            }
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+            });
+
+            function updateTargetOrderBanner() {
+                const banner = document.getElementById('pos-target-order-banner');
+                const target = state.activeOrders.find(o => o.id === state.targetOrderId);
+                if (!target) {
+                    state.targetOrderId = null;
+                    banner.classList.add('hidden');
+                    return;
+                }
+                document.getElementById('pos-target-order-name').textContent = target.guestName;
+                banner.classList.remove('hidden');
+            }
+
+            document.getElementById('btn-cancel-target-order').addEventListener('click', () => {
+                state.targetOrderId = null;
+                updateTargetOrderBanner();
+                updateFloatingCartBar();
+                showToast('Обычный режим кассы');
+            });
+
+            // --- 1. ВИТРИНА КАРТОЧЕК ТОВАРА (КАССА) ---
+            function getAllCategories() {
+                const cats = new Set(['Все']);
+                state.products.forEach(p => {
+                    if (p.category && p.category.trim()) cats.add(p.category.trim());
+                });
+                return Array.from(cats);
+            }
+
+            function renderCategories() {
+                const container = document.getElementById('pos-categories');
+                const cats = getAllCategories();
+                if (!cats.includes(state.selectedCategory)) state.selectedCategory = 'Все';
+
+                container.innerHTML = cats.map(cat => {
+                    const active = cat === state.selectedCategory;
+                    return `
+                        <button data-cat="${escapeHtml(cat)}" class="px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border transition active:scale-95 ${
+                            active
+                                ? 'bg-emerald-500 text-zinc-950 border-emerald-500 font-semibold'
+                                : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-700'
+                        }">
+                            ${escapeHtml(cat)}
+                        </button>
+                    `;
+                }).join('');
+
+                container.querySelectorAll('[data-cat]').forEach(btn => {
+                    btn.onclick = () => {
+                        state.selectedCategory = btn.dataset.cat;
+                        renderStorefront();
+                    };
+                });
+            }
+
+            function getProductVisualHtml(p, sizeClass = 'h-24') {
+                if (p.image) {
+                    return `<img src="${p.image}" alt="${escapeHtml(p.name)}" class="w-full ${sizeClass} object-cover">`;
+                }
+                const style = CATEGORY_STYLES[p.category] || { bg: 'from-zinc-800 to-zinc-900', text: 'text-zinc-300', emoji: '📦' };
+                return `
+                    <div class="w-full ${sizeClass} bg-gradient-to-br ${style.bg} flex flex-col items-center justify-center">
+                        <span class="text-3xl leading-none">${style.emoji}</span>
+                    </div>
+                `;
+            }
+
+            function getStockBadge(stock) {
+                const s = Number(stock) || 0;
+                if (s <= 0) return { label: 'Нет', cls: 'bg-rose-500/20 text-rose-300 border-rose-500/40' };
+                if (s <= 5) return { label: `${fmt(s)} шт`, cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40' };
+                return { label: `${fmt(s)} шт`, cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' };
+            }
+
+            function renderStorefront() {
+                renderCategories();
+                const q = document.getElementById('pos-search').value.trim().toLowerCase();
+                document.getElementById('pos-search-clear').classList.toggle('hidden', !q);
+
+                const filtered = state.products.filter(p => {
+                    const matchCat = state.selectedCategory === 'Все' || (p.category || '') === state.selectedCategory;
+                    const matchQ = !q || p.name.toLowerCase().includes(q) || (p.barcode && p.barcode.toLowerCase().includes(q));
+                    return matchCat && matchQ;
+                });
+
+                const grid = document.getElementById('storefront-grid');
+                if (filtered.length === 0) {
+                    grid.innerHTML = `<div class="col-span-full py-12 text-center text-zinc-500 text-sm">Товары не найдены</div>`;
+                    return;
+                }
+
+                grid.innerHTML = filtered.map(p => {
+                    const inCart = state.cart.find(c => c.productId === p.id);
+                    const qty = inCart ? inCart.qty : 0;
+                    const badge = getStockBadge(p.stock);
+                    return `
+                        <div data-card-add="${p.id}" class="relative aspect-square bg-[#141417] border ${qty > 0 ? 'border-emerald-500/70' : 'border-zinc-800/90'} rounded-2xl overflow-hidden active:scale-[0.98] transition cursor-pointer">
+                            <!-- Фото / заглушка на всю карточку -->
+                            <div class="absolute inset-0">
+                                ${getProductVisualHtml(p, 'w-full h-full')}
+                            </div>
+
+                            <!-- Бейдж остатка сверху слева -->
+                            <span class="absolute top-1.5 left-1.5 z-10 px-1.5 py-0.5 rounded-md text-[10px] font-semibold border backdrop-blur-md ${badge.cls}">
+                                ${badge.label}
+                            </span>
+
+                            <!-- Счётчик в корзине сверху справа -->
+                            ${qty > 0 ? `
+                                <span class="absolute top-1.5 right-1.5 z-10 min-w-[22px] h-[22px] px-1.5 rounded-full bg-emerald-500 text-zinc-950 text-[11px] font-extrabold flex items-center justify-center shadow-md">
+                                    ${qty}
+                                </span>
+                            ` : ''}
+
+                            <!-- Название и цена снизу по центру на полупрозрачном фоне -->
+                            <div class="absolute inset-x-0 bottom-0 z-10 bg-black/60 backdrop-blur-sm px-2 py-2 text-center">
+                                <div class="text-xs font-semibold text-white line-clamp-2 leading-tight">${escapeHtml(p.name)}</div>
+                                <div class="text-xs font-bold text-emerald-400 mt-0.5">${fmt(p.price)} <span class="text-[10px] font-normal text-zinc-200">${state.currency}</span></div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+                grid.querySelectorAll('[data-card-add]').forEach(card => {
+                    card.onclick = () => {
+                        const prod = state.products.find(x => x.id === card.dataset.cardAdd);
+                        if (prod) addToCart(prod);
+                    };
+                });
+            }
+
+            document.getElementById('pos-search').addEventListener('input', renderStorefront);
+            document.getElementById('pos-search').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const code = e.target.value.trim();
+                    const exact = state.products.find(p => p.barcode === code);
+                    if (exact) {
+                        addToCart(exact);
+                        beepAndVibrate();
+                        e.target.value = '';
+                        renderStorefront();
+                    }
+                }
+            });
+            document.getElementById('pos-search-clear').addEventListener('click', () => {
+                document.getElementById('pos-search').value = '';
+                renderStorefront();
+            });
+
+            // --- КОРЗИНА И ОПЛАТА ---
+            function addToCart(product) {
+                const existing = state.cart.find(item => item.productId === product.id);
+                if (existing) existing.qty += 1;
+                else {
+                    state.cart.push({
+                        productId: product.id,
+                        name: product.name,
+                        price: Number(product.price) || 0,
+                        cost: Number(product.cost) || 0,
+                        qty: 1
+                    });
+                }
+                updateFloatingCartBar();
+                renderStorefront();
+                renderCartModalContent();
+                showToast(`+ ${product.name}`);
+            }
+
+            function getCartTotal() {
+                return state.cart.reduce((s, i) => s + i.price * i.qty, 0);
+            }
+
+            function updateFloatingCartBar() {
+                const bar = document.getElementById('floating-cart-bar');
+                const qty = state.cart.reduce((s, i) => s + i.qty, 0);
+                document.getElementById('floating-cart-count').textContent = qty;
+                document.getElementById('floating-cart-total').textContent = fmtMoney(getCartTotal());
+                const target = state.activeOrders.find(o => o.id === state.targetOrderId);
+                document.getElementById('floating-cart-label').textContent = target
+                    ? `Добавить в: ${target.guestName}`
+                    : 'Открыть корзину';
+                bar.classList.toggle('hidden', activeTab !== 'pos' || state.cart.length === 0);
+            }
+
+            function setCartMode(mode) {
+                state.cartMode = mode;
+                const btnOrder = document.getElementById('cart-mode-order');
+                const btnPay = document.getElementById('cart-mode-pay');
+                const panelOrder = document.getElementById('cart-panel-order');
+                const panelPay = document.getElementById('cart-panel-pay');
+
+                const isOrder = mode === 'order';
+                btnOrder.className = `py-2 rounded-lg text-xs transition ${isOrder ? 'font-bold bg-amber-500 text-zinc-950' : 'font-semibold text-zinc-400'}`;
+                btnPay.className = `py-2 rounded-lg text-xs transition ${!isOrder ? 'font-bold bg-emerald-500 text-zinc-950' : 'font-semibold text-zinc-400'}`;
+                panelOrder.classList.toggle('hidden', !isOrder);
+                panelPay.classList.toggle('hidden', isOrder);
+            }
+
+            document.getElementById('cart-mode-order').addEventListener('click', () => setCartMode('order'));
+            document.getElementById('cart-mode-pay').addEventListener('click', () => setCartMode('pay'));
+
+            function renderCartExistingOrdersChips() {
+                const wrap = document.getElementById('cart-existing-orders-wrap');
+                const box = document.getElementById('cart-existing-orders-chips');
+                if (state.activeOrders.length === 0) {
+                    wrap.classList.add('hidden');
+                    return;
+                }
+                wrap.classList.remove('hidden');
+                box.innerHTML = state.activeOrders.map(o => {
+                    const active = state.targetOrderId === o.id;
+                    return `
+                        <button type="button" data-pick-order="${o.id}" class="px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap border transition ${
+                            active
+                                ? 'bg-amber-500 text-zinc-950 border-amber-500 font-bold'
+                                : 'bg-zinc-900 text-zinc-300 border-zinc-700'
+                        }">
+                            ${escapeHtml(o.guestName)}
+                        </button>
+                    `;
+                }).join('');
+
+                box.querySelectorAll('[data-pick-order]').forEach(btn => {
+                    btn.onclick = () => {
+                        const id = btn.dataset.pickOrder;
+                        if (state.targetOrderId === id) {
+                            state.targetOrderId = null;
+                            document.getElementById('order-guest-name').value = '';
+                        } else {
+                            state.targetOrderId = id;
+                            const ord = state.activeOrders.find(x => x.id === id);
+                            if (ord) document.getElementById('order-guest-name').value = ord.guestName;
+                        }
+                        renderCartExistingOrdersChips();
+                        updateTargetOrderBanner();
+                        updateFloatingCartBar();
+                    };
+                });
+            }
+
+            function renderPcChips(containerId, inputId, onSelect) {
+                const box = document.getElementById(containerId);
+                if (!box) return;
+                const inputEl = document.getElementById(inputId);
+                const currentVal = (inputEl?.value || '').trim();
+                box.innerHTML = PC_PRESETS.map(pc => {
+                    const active = currentVal === pc;
+                    return `
+                        <button type="button" data-pc-chip="${escapeHtml(pc)}" class="px-2.5 py-1.5 rounded-lg text-[11px] font-medium whitespace-nowrap border transition active:scale-95 ${
+                            active
+                                ? 'bg-emerald-500 text-zinc-950 border-emerald-500 font-bold'
+                                : 'bg-zinc-900 text-zinc-200 border-zinc-700 hover:border-amber-500/70'
+                        }">
+                            ${escapeHtml(pc)}
+                        </button>
+                    `;
+                }).join('');
+
+                box.querySelectorAll('[data-pc-chip]').forEach(btn => {
+                    btn.onclick = () => {
+                        if (inputEl) inputEl.value = btn.dataset.pcChip;
+                        if (typeof onSelect === 'function') onSelect(btn.dataset.pcChip);
+                        renderPcChips(containerId, inputId, onSelect);
+                    };
+                });
+            }
+
+            function renderCartModalContent() {
+                const list = document.getElementById('cart-list');
+                const total = getCartTotal();
+                const qty = state.cart.reduce((s, i) => s + i.qty, 0);
+                document.getElementById('cart-modal-subtitle').textContent = `${qty} шт. на сумму ${fmtMoney(total)} ${state.currency}`;
+                document.getElementById('cart-total').textContent = fmtMoney(total);
+                document.getElementById('btn-checkout').disabled = state.cart.length === 0;
+                document.getElementById('btn-save-active-order').disabled = state.cart.length === 0;
+
+                const target = state.activeOrders.find(o => o.id === state.targetOrderId);
+                if (target) {
+                    document.getElementById('order-guest-name').value = target.guestName;
+                    document.getElementById('btn-save-active-order').textContent = `Добавить в счёт: ${target.guestName}`;
+                } else {
+                    document.getElementById('btn-save-active-order').textContent = 'В активные заказы (Открыть счёт)';
+                }
+
+                renderCartExistingOrdersChips();
+                renderPcChips('cart-pc-chips', 'order-guest-name', () => {
+                    if (state.targetOrderId) {
+                        state.targetOrderId = null;
+                        renderCartExistingOrdersChips();
+                        updateTargetOrderBanner();
+                        updateFloatingCartBar();
+                    }
+                    document.getElementById('btn-save-active-order').textContent = 'В активные заказы (Открыть счёт)';
+                });
+
+                if (state.cart.length === 0) {
+                    list.innerHTML = `<div class="py-10 text-center text-zinc-500 text-sm">Корзина пуста</div>`;
+                    updateChange();
+                    return;
+                }
+
+                list.innerHTML = state.cart.map((item, idx) => `
+                    <div class="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                        <div class="min-w-0 flex-1">
+                            <div class="text-sm font-medium text-white truncate">${escapeHtml(item.name)}</div>
+                            <div class="text-xs text-zinc-400">${fmt(item.price)} × ${item.qty} = <strong class="text-emerald-400">${fmtMoney(item.price * item.qty)}</strong></div>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button data-cart-dec="${idx}" class="w-8 h-8 rounded-lg border border-zinc-700 bg-zinc-900 text-white text-lg flex items-center justify-center active:scale-90">−</button>
+                            <span class="w-6 text-center text-sm font-semibold">${item.qty}</span>
+                            <button data-cart-inc="${idx}" class="w-8 h-8 rounded-lg border border-zinc-700 bg-zinc-900 text-white text-lg flex items-center justify-center active:scale-90">+</button>
+                            <button data-cart-del="${idx}" class="w-8 h-8 rounded-lg border border-zinc-800 text-zinc-500 hover:text-rose-400 flex items-center justify-center">×</button>
+                        </div>
+                    </div>
+                `).join('');
+
+                list.querySelectorAll('[data-cart-dec]').forEach(b => b.onclick = () => {
+                    const i = Number(b.dataset.cartDec);
+                    if (state.cart[i].qty > 1) state.cart[i].qty -= 1;
+                    else state.cart.splice(i, 1);
+                    renderCartModalContent();
+                    updateFloatingCartBar();
+                    renderStorefront();
+                });
+                list.querySelectorAll('[data-cart-inc]').forEach(b => b.onclick = () => {
+                    state.cart[Number(b.dataset.cartInc)].qty += 1;
+                    renderCartModalContent();
+                    updateFloatingCartBar();
+                    renderStorefront();
+                });
+                list.querySelectorAll('[data-cart-del]').forEach(b => b.onclick = () => {
+                    state.cart.splice(Number(b.dataset.cartDel), 1);
+                    renderCartModalContent();
+                    updateFloatingCartBar();
+                    renderStorefront();
+                });
+                updateChange();
+            }
+
+            function updateChange() {
+                const change = (parseFloat(document.getElementById('cash-received').value) || 0) - getCartTotal();
+                const el = document.getElementById('cash-change');
+                el.textContent = change > 0 ? fmtMoney(change) : '0.00';
+                el.classList.toggle('text-emerald-400', change > 0);
+            }
+
+            document.getElementById('btn-open-cart').addEventListener('click', () => {
+                setCartMode(state.targetOrderId ? 'order' : state.cartMode);
+                renderCartModalContent();
+                document.getElementById('modal-cart').classList.remove('hidden');
+            });
+            document.getElementById('btn-close-cart').addEventListener('click', () => {
+                document.getElementById('modal-cart').classList.add('hidden');
+            });
+            document.getElementById('cash-received').addEventListener('input', updateChange);
+            document.getElementById('btn-clear-cart').addEventListener('click', () => {
+                state.cart = [];
+                document.getElementById('cash-received').value = '';
+                renderCartModalContent();
+                updateFloatingCartBar();
+                renderStorefront();
+            });
+
+            // Сохранить корзину в активный заказ (резервирует остатки на складе)
+            document.getElementById('btn-save-active-order').addEventListener('click', () => {
+                if (state.cart.length === 0) return;
+                const guestName = document.getElementById('order-guest-name').value.trim();
+                const note = document.getElementById('order-guest-note').value.trim();
+
+                let existing = state.activeOrders.find(o => o.id === state.targetOrderId);
+                if (!existing && !guestName) {
+                    showToast('Введите имя гостя или номер ПК');
+                    document.getElementById('order-guest-name').focus();
+                    return;
+                }
+
+                // Списываем (резервируем) остатки на складе сразу
+                state.cart.forEach(item => {
+                    const p = state.products.find(x => x.id === item.productId);
+                    if (p) p.stock = Number(((Number(p.stock) || 0) - item.qty).toFixed(2));
+                });
+
+                if (existing) {
+                    // Докидываем товары в существующий заказ без дубликата
+                    state.cart.forEach(item => {
+                        const found = existing.items.find(x => x.productId === item.productId);
+                        if (found) found.qty += item.qty;
+                        else existing.items.push({ ...item });
+                    });
+                    if (note) existing.note = note;
+                    showToast(`Добавлено в счёт: ${existing.guestName}`);
+                } else {
+                    state.activeOrders.unshift({
+                        id: uid('ord'),
+                        guestName,
+                        note,
+                        createdAt: new Date().toISOString(),
+                        items: state.cart.map(i => ({ productId: i.productId, name: i.name, price: i.price, cost: i.cost, qty: i.qty }))
+                    });
+                    showToast(`Счёт открыт: ${guestName}`);
+                }
+
+                state.cart = [];
+                state.targetOrderId = null;
+                document.getElementById('order-guest-name').value = '';
+                document.getElementById('order-guest-note').value = '';
+                document.getElementById('modal-cart').classList.add('hidden');
+                saveDB();
+                beepAndVibrate();
+                updateOrdersBadge();
+                updateTargetOrderBanner();
+                updateFloatingCartBar();
+                renderStorefront();
+            });
+
+            document.querySelectorAll('.pay-method-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.paymentMethod = btn.dataset.pay;
+                    document.querySelectorAll('.pay-method-btn').forEach(b => {
+                        const active = b.dataset.pay === state.paymentMethod;
+                        b.classList.toggle('bg-emerald-500', active);
+                        b.classList.toggle('text-zinc-950', active);
+                        b.classList.toggle('border-emerald-500', active);
+                        b.classList.toggle('bg-zinc-900', !active);
+                        b.classList.toggle('text-zinc-300', !active);
+                        b.classList.toggle('border-zinc-700', !active);
+                    });
+                    document.getElementById('cash-calc-box').classList.toggle('hidden', state.paymentMethod !== 'cash');
+                    document.getElementById('cart-debt-box').classList.toggle('hidden', state.paymentMethod !== 'debt');
+                });
+            });
+
+            document.getElementById('btn-checkout').addEventListener('click', () => {
+                if (state.cart.length === 0) return;
+                const total = getCartTotal();
+                const profit = state.cart.reduce((s, i) => s + (i.price - i.cost) * i.qty, 0);
+                let guestName = '';
+                let debtNote = '';
+
+                if (state.paymentMethod === 'debt') {
+                    guestName = document.getElementById('cart-debt-guest').value.trim();
+                    debtNote = document.getElementById('cart-debt-note').value.trim();
+                    if (!guestName) {
+                        showToast('Введите имя должника');
+                        document.getElementById('cart-debt-guest').focus();
+                        return;
+                    }
+                    state.debts.unshift({
+                        id: uid('debt'),
+                        guestName,
+                        amount: Number(total.toFixed(2)),
+                        note: debtNote,
+                        date: new Date().toISOString(),
+                        items: state.cart.map(i => ({ ...i }))
+                    });
+                }
+
+                state.cart.forEach(item => {
+                    const p = state.products.find(x => x.id === item.productId);
+                    if (p) p.stock = Number(((Number(p.stock) || 0) - item.qty).toFixed(2));
+                });
+
+                state.sales.unshift({
+                    id: uid('sale'),
+                    date: new Date().toISOString(),
+                    guestName,
+                    items: state.cart.map(i => ({ productId: i.productId, name: i.name, price: i.price, cost: i.cost, qty: i.qty })),
+                    total: Number(total.toFixed(2)),
+                    profit: Number(profit.toFixed(2)),
+                    paymentMethod: state.paymentMethod
+                });
+                saveDB();
+                beepAndVibrate();
+
+                state.cart = [];
+                state.targetOrderId = null;
+                document.getElementById('cash-received').value = '';
+                document.getElementById('cart-debt-guest').value = '';
+                document.getElementById('cart-debt-note').value = '';
+                document.getElementById('modal-cart').classList.add('hidden');
+                updateOrdersBadge();
+                updateTargetOrderBanner();
+                updateFloatingCartBar();
+                renderStorefront();
+                showToast(state.paymentMethod === 'debt' ? `Записан долг: ${guestName}` : `Оплачено: ${fmtMoney(total)} ${state.currency}`);
+            });
+
+            // --- 1.5. АКТИВНЫЕ ЗАКАЗЫ И КНИГА ДОЛЖНИКОВ ---
+            function switchOrdersSubTab(sub) {
+                state.ordersSubTab = sub;
+                const isActive = sub === 'active';
+                document.getElementById('orders-subtab-active').className = `py-2 rounded-lg text-xs transition flex items-center justify-center gap-1.5 ${isActive ? 'font-bold bg-amber-500 text-zinc-950' : 'font-semibold text-zinc-400'}`;
+                document.getElementById('orders-subtab-debts').className = `py-2 rounded-lg text-xs transition flex items-center justify-center gap-1.5 ${!isActive ? 'font-bold bg-rose-500 text-white' : 'font-semibold text-zinc-400'}`;
+                document.getElementById('orders-panel-active').classList.toggle('hidden', !isActive);
+                document.getElementById('orders-panel-debts').classList.toggle('hidden', isActive);
+                renderOrdersTab();
+            }
+
+            document.getElementById('orders-subtab-active').addEventListener('click', () => switchOrdersSubTab('active'));
+            document.getElementById('orders-subtab-debts').addEventListener('click', () => switchOrdersSubTab('debts'));
+
+            function renderOrdersTab() {
+                updateOrdersBadge();
+                if (state.ordersSubTab === 'debts') renderDebts();
+                else renderActiveOrders();
+            }
+
+            function getOrderTotal(order) {
+                return (order.items || []).reduce((s, i) => s + i.price * i.qty, 0);
+            }
+
+            function renderActiveOrders() {
+                const list = document.getElementById('active-orders-list');
+                const totalAll = state.activeOrders.reduce((s, o) => s + getOrderTotal(o), 0);
+                document.getElementById('orders-total-sum').textContent = fmtMoney(totalAll);
+                updateOrdersBadge();
+
+                if (state.activeOrders.length === 0) {
+                    list.innerHTML = `
+                        <div class="bg-[#141417] border border-zinc-800 rounded-2xl py-12 px-4 text-center space-y-2">
+                            <div class="text-3xl">🎮</div>
+                            <div class="text-sm font-semibold text-zinc-200">Нет открытых заказов</div>
+                            <p class="text-xs text-zinc-500">Выберите товары на «Кассе» и нажмите «В активные заказы», чтобы открыть счёт для гостя.</p>
+                        </div>
+                    `;
+                    return;
+                }
+
+                list.innerHTML = state.activeOrders.map(order => {
+                    const d = new Date(order.createdAt);
+                    const timeStr = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+                    const total = getOrderTotal(order);
+                    const isExpanded = expandedOrderIds.has(order.id);
+                    return `
+                        <div class="bg-[#141417] border ${isExpanded ? 'border-amber-500/50' : 'border-zinc-800'} rounded-2xl overflow-hidden transition">
+                            <!-- Компактная шапка: только имя и сумма (клик раскрывает/сворачивает) -->
+                            <button type="button" data-ord-toggle="${order.id}" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left active:bg-zinc-900/80 transition">
+                                <div class="text-base font-bold text-white truncate">${escapeHtml(order.guestName)}</div>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <div class="text-base font-extrabold text-amber-400">
+                                        ${fmtMoney(total)} <span class="text-[11px] font-normal text-zinc-500">${state.currency}</span>
+                                    </div>
+                                    <svg class="w-4 h-4 text-zinc-500 transition-transform duration-200 ${isExpanded ? 'rotate-180 text-amber-400' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                                    </svg>
+                                </div>
+                            </button>
+
+                            <!-- Полная информация (появляется при клике) -->
+                            <div class="${isExpanded ? 'block' : 'hidden'} px-3.5 pb-3.5 pt-1 space-y-3 border-t border-zinc-800/80">
+                                <div class="text-[11px] text-zinc-400 flex items-center gap-1.5 pt-1.5">
+                                    <span>Открыт в ${timeStr}</span>
+                                    ${order.note ? `<span>•</span><span class="text-amber-400/90 truncate">${escapeHtml(order.note)}</span>` : ''}
+                                </div>
+
+                                <!-- Позиции заказа с возможностью уменьшить / убрать -->
+                                <div class="divide-y divide-zinc-800/80 border-y border-zinc-800/80">
+                                    ${(order.items || []).map((item, idx) => `
+                                        <div class="py-2 flex items-center justify-between gap-2">
+                                            <div class="min-w-0 flex-1">
+                                                <div class="text-xs font-medium text-zinc-200 truncate">${escapeHtml(item.name)}</div>
+                                                <div class="text-[11px] text-zinc-500">${fmt(item.price)} × ${item.qty} = ${fmtMoney(item.price * item.qty)}</div>
+                                            </div>
+                                            <div class="flex items-center gap-1">
+                                                <button data-ord-dec="${order.id}:${idx}" class="w-7 h-7 rounded-lg border border-zinc-700 bg-zinc-900 text-zinc-200 text-sm font-bold flex items-center justify-center active:scale-90">−</button>
+                                                <span class="w-5 text-center text-xs font-bold text-white">${item.qty}</span>
+                                                <button data-ord-del="${order.id}:${idx}" class="w-7 h-7 rounded-lg border border-zinc-800 text-zinc-500 hover:text-rose-400 text-sm flex items-center justify-center">×</button>
+                                            </div>
+                                        </div>
+                                    `).join('')}
+                                </div>
+
+                                <!-- Операции зала: Пересадить / Объединить / Разделить -->
+                                <div class="grid grid-cols-3 gap-1.5">
+                                    <button data-ord-edit="${order.id}" class="py-2 px-1.5 rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-200 text-[11px] font-medium active:scale-95 transition">
+                                        Пересадить
+                                    </button>
+                                    <button data-ord-merge="${order.id}" class="py-2 px-1.5 rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-200 text-[11px] font-medium active:scale-95 transition">
+                                        Объединить
+                                    </button>
+                                    <button data-ord-split="${order.id}" class="py-2 px-1.5 rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-200 text-[11px] font-medium active:scale-95 transition">
+                                        Разделить
+                                    </button>
+                                </div>
+
+                                <!-- Кнопки управления счётом -->
+                                <div class="grid grid-cols-2 gap-2">
+                                    <button data-ord-add="${order.id}" class="py-2.5 px-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs font-semibold active:scale-95 transition">
+                                        + Добавить товар
+                                    </button>
+                                    <button data-ord-pay="${order.id}" class="py-2.5 px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold active:scale-95 transition">
+                                        Оплатить и закрыть
+                                    </button>
+                                </div>
+                                <button data-ord-cancel="${order.id}" class="w-full py-1.5 text-[11px] text-zinc-500 hover:text-rose-400 transition">
+                                    Отменить заказ (вернуть на склад)
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+                // Раскрыть / свернуть полную информацию по клику на имя/сумму
+                list.querySelectorAll('[data-ord-toggle]').forEach(btn => {
+                    btn.onclick = () => {
+                        const id = btn.dataset.ordToggle;
+                        if (expandedOrderIds.has(id)) expandedOrderIds.delete(id);
+                        else expandedOrderIds.add(id);
+                        renderActiveOrders();
+                    };
+                });
+
+                // Пересадить / Изменить имя и заметку
+                list.querySelectorAll('[data-ord-edit]').forEach(btn => {
+                    btn.onclick = () => {
+                        const ord = state.activeOrders.find(o => o.id === btn.dataset.ordEdit);
+                        if (!ord) return;
+                        pendingEditOrderId = ord.id;
+                        document.getElementById('edit-order-name').value = ord.guestName || '';
+                        document.getElementById('edit-order-note').value = ord.note || '';
+                        renderPcChips('edit-pc-chips', 'edit-order-name');
+                        document.getElementById('modal-edit-order').classList.remove('hidden');
+                    };
+                });
+
+                // Объединить счета
+                list.querySelectorAll('[data-ord-merge]').forEach(btn => {
+                    btn.onclick = () => openMergeOrderModal(btn.dataset.ordMerge);
+                });
+
+                // Разделить счёт
+                list.querySelectorAll('[data-ord-split]').forEach(btn => {
+                    btn.onclick = () => openSplitOrderModal(btn.dataset.ordSplit);
+                });
+
+                // Уменьшить кол-во позиции (возвращает 1 шт на склад)
+                list.querySelectorAll('[data-ord-dec]').forEach(btn => {
+                    btn.onclick = () => {
+                        const [ordId, idxStr] = btn.dataset.ordDec.split(':');
+                        const idx = Number(idxStr);
+                        const order = state.activeOrders.find(o => o.id === ordId);
+                        if (!order || !order.items[idx]) return;
+                        const item = order.items[idx];
+                        const prod = state.products.find(p => p.id === item.productId || p.name === item.name);
+                        if (prod) prod.stock = Number(((Number(prod.stock) || 0) + 1).toFixed(2));
+                        if (item.qty > 1) item.qty -= 1;
+                        else order.items.splice(idx, 1);
+                        if (order.items.length === 0) {
+                            state.activeOrders = state.activeOrders.filter(o => o.id !== ordId);
+                        }
+                        saveDB();
+                        renderActiveOrders();
+                        showToast(`Возвращено на склад: 1 × ${item.name}`);
+                    };
+                });
+
+                // Удалить позицию (возвращает всё её кол-во на склад)
+                list.querySelectorAll('[data-ord-del]').forEach(btn => {
+                    btn.onclick = () => {
+                        const [ordId, idxStr] = btn.dataset.ordDel.split(':');
+                        const idx = Number(idxStr);
+                        const order = state.activeOrders.find(o => o.id === ordId);
+                        if (!order || !order.items[idx]) return;
+                        const item = order.items[idx];
+                        const prod = state.products.find(p => p.id === item.productId || p.name === item.name);
+                        if (prod) prod.stock = Number(((Number(prod.stock) || 0) + item.qty).toFixed(2));
+                        order.items.splice(idx, 1);
+                        if (order.items.length === 0) {
+                            state.activeOrders = state.activeOrders.filter(o => o.id !== ordId);
+                        }
+                        saveDB();
+                        renderActiveOrders();
+                        showToast(`Убрано: ${item.name} (+${item.qty} на склад)`);
+                    };
+                });
+
+                // + Добавить товар -> на вкладку Касса в режиме пополнения этого заказа
+                list.querySelectorAll('[data-ord-add]').forEach(btn => {
+                    btn.onclick = () => {
+                        state.targetOrderId = btn.dataset.ordAdd;
+                        setCartMode('order');
+                        switchTab('pos');
+                        const ord = state.activeOrders.find(o => o.id === state.targetOrderId);
+                        if (ord) showToast(`Выберите товары для: ${ord.guestName}`);
+                    };
+                });
+
+                // Оплатить и закрыть
+                list.querySelectorAll('[data-ord-pay]').forEach(btn => {
+                    btn.onclick = () => openPayOrderModal(btn.dataset.ordPay);
+                });
+
+                // Отменить заказ
+                list.querySelectorAll('[data-ord-cancel]').forEach(btn => {
+                    btn.onclick = () => {
+                        const ord = state.activeOrders.find(o => o.id === btn.dataset.ordCancel);
+                        if (!ord) return;
+                        pendingCancelOrderId = ord.id;
+                        document.getElementById('cancel-order-name').textContent = ord.guestName;
+                        document.getElementById('modal-cancel-order').classList.remove('hidden');
+                    };
+                });
+            }
+
+            // Модалка оплаты активного заказа
+            function openPayOrderModal(orderId) {
+                const order = state.activeOrders.find(o => o.id === orderId);
+                if (!order) return;
+                pendingPayOrderId = orderId;
+                state.orderPayMethod = 'cash';
+                document.getElementById('pay-order-guest-label').textContent = order.guestName + (order.note ? ` • ${order.note}` : '');
+                document.getElementById('pay-order-total').textContent = fmtMoney(getOrderTotal(order));
+                document.getElementById('order-cash-received').value = '';
+                document.getElementById('order-cash-change').textContent = '0.00';
+                document.getElementById('order-cash-calc-box').classList.remove('hidden');
+                document.getElementById('order-debt-box').classList.add('hidden');
+                document.getElementById('order-debt-guest').value = order.guestName || '';
+                document.getElementById('order-debt-note').value = order.note || '';
+                document.querySelectorAll('.order-pay-method-btn').forEach(b => {
+                    const active = b.dataset.orderPay === 'cash';
+                    b.classList.toggle('bg-emerald-500', active);
+                    b.classList.toggle('text-zinc-950', active);
+                    b.classList.toggle('border-emerald-500', active);
+                    b.classList.toggle('bg-zinc-900', !active);
+                    b.classList.toggle('text-zinc-300', !active);
+                    b.classList.toggle('border-zinc-700', !active);
+                });
+                document.getElementById('modal-pay-order').classList.remove('hidden');
+            }
+
+            function updateOrderChange() {
+                const order = state.activeOrders.find(o => o.id === pendingPayOrderId);
+                if (!order) return;
+                const change = (parseFloat(document.getElementById('order-cash-received').value) || 0) - getOrderTotal(order);
+                const el = document.getElementById('order-cash-change');
+                el.textContent = change > 0 ? fmtMoney(change) : '0.00';
+                el.classList.toggle('text-emerald-400', change > 0);
+            }
+
+            document.getElementById('order-cash-received').addEventListener('input', updateOrderChange);
+            document.getElementById('btn-close-pay-order').addEventListener('click', () => {
+                document.getElementById('modal-pay-order').classList.add('hidden');
+            });
+            document.querySelectorAll('.order-pay-method-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.orderPayMethod = btn.dataset.orderPay;
+                    document.querySelectorAll('.order-pay-method-btn').forEach(b => {
+                        const active = b.dataset.orderPay === state.orderPayMethod;
+                        b.classList.toggle('bg-emerald-500', active);
+                        b.classList.toggle('text-zinc-950', active);
+                        b.classList.toggle('border-emerald-500', active);
+                        b.classList.toggle('bg-zinc-900', !active);
+                        b.classList.toggle('text-zinc-300', !active);
+                        b.classList.toggle('border-zinc-700', !active);
+                    });
+                    document.getElementById('order-cash-calc-box').classList.toggle('hidden', state.orderPayMethod !== 'cash');
+                    document.getElementById('order-debt-box').classList.toggle('hidden', state.orderPayMethod !== 'debt');
+                });
+            });
+
+            document.getElementById('btn-confirm-pay-order').addEventListener('click', () => {
+                const order = state.activeOrders.find(o => o.id === pendingPayOrderId);
+                if (!order) return;
+                const total = getOrderTotal(order);
+                const profit = (order.items || []).reduce((s, i) => s + (i.price - i.cost) * i.qty, 0);
+                let finalGuestName = order.guestName;
+
+                if (state.orderPayMethod === 'debt') {
+                    finalGuestName = document.getElementById('order-debt-guest').value.trim() || order.guestName;
+                    const debtNote = document.getElementById('order-debt-note').value.trim();
+                    state.debts.unshift({
+                        id: uid('debt'),
+                        guestName: finalGuestName,
+                        amount: Number(total.toFixed(2)),
+                        note: debtNote,
+                        date: new Date().toISOString(),
+                        items: order.items.map(i => ({ ...i }))
+                    });
+                }
+
+                state.sales.unshift({
+                    id: uid('sale'),
+                    date: new Date().toISOString(),
+                    guestName: finalGuestName,
+                    items: order.items.map(i => ({ ...i })),
+                    total: Number(total.toFixed(2)),
+                    profit: Number(profit.toFixed(2)),
+                    paymentMethod: state.orderPayMethod
+                });
+                state.activeOrders = state.activeOrders.filter(o => o.id !== order.id);
+                if (state.targetOrderId === order.id) state.targetOrderId = null;
+                pendingPayOrderId = null;
+
+                saveDB();
+                beepAndVibrate();
+                document.getElementById('modal-pay-order').classList.add('hidden');
+                renderOrdersTab();
+                updateTargetOrderBanner();
+                showToast(state.orderPayMethod === 'debt' ? `В долг записано: ${finalGuestName}` : `Заказ закрыт: ${finalGuestName}`);
+            });
+
+            // --- Пересадить / Изменить заказ ---
+            document.getElementById('btn-close-edit-order').addEventListener('click', () => {
+                document.getElementById('modal-edit-order').classList.add('hidden');
+            });
+            document.getElementById('btn-save-edit-order').addEventListener('click', () => {
+                const order = state.activeOrders.find(o => o.id === pendingEditOrderId);
+                const newName = document.getElementById('edit-order-name').value.trim();
+                if (!order || !newName) {
+                    showToast('Введите имя гостя или номер ПК');
+                    return;
+                }
+                order.guestName = newName;
+                order.note = document.getElementById('edit-order-note').value.trim();
+                saveDB();
+                document.getElementById('modal-edit-order').classList.add('hidden');
+                renderActiveOrders();
+                updateTargetOrderBanner();
+                showToast(`Обновлено: ${newName}`);
+            });
+
+            // --- Объединить счета ---
+            function openMergeOrderModal(sourceId) {
+                const source = state.activeOrders.find(o => o.id === sourceId);
+                if (!source) return;
+                const others = state.activeOrders.filter(o => o.id !== sourceId);
+                if (others.length === 0) {
+                    showToast('Нет других активных заказов для объединения');
+                    return;
+                }
+                pendingMergeSourceId = sourceId;
+                document.getElementById('merge-source-name').textContent = source.guestName;
+                const list = document.getElementById('merge-orders-list');
+                list.innerHTML = others.map(o => `
+                    <button type="button" data-merge-target="${o.id}" class="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-700 hover:border-amber-500 flex items-center justify-between text-left active:scale-[0.98] transition">
+                        <div class="min-w-0">
+                            <div class="text-sm font-bold text-white truncate">${escapeHtml(o.guestName)}</div>
+                            <div class="text-[11px] text-zinc-400">${(o.items || []).reduce((s, i) => s + i.qty, 0)} поз.</div>
+                        </div>
+                        <div class="text-sm font-bold text-amber-400 shrink-0">${fmtMoney(getOrderTotal(o))} ${state.currency}</div>
+                    </button>
+                `).join('');
+
+                list.querySelectorAll('[data-merge-target]').forEach(btn => {
+                    btn.onclick = () => {
+                        const target = state.activeOrders.find(o => o.id === btn.dataset.mergeTarget);
+                        if (!target || !source) return;
+                        // Переносим позиции из target в source
+                        (target.items || []).forEach(item => {
+                            const found = source.items.find(x => x.productId === item.productId && x.name === item.name);
+                            if (found) found.qty += item.qty;
+                            else source.items.push({ ...item });
+                        });
+                        if (target.note) {
+                            source.note = source.note ? `${source.note}; ${target.note}` : target.note;
+                        }
+                        state.activeOrders = state.activeOrders.filter(o => o.id !== target.id);
+                        if (state.targetOrderId === target.id) state.targetOrderId = source.id;
+                        expandedOrderIds.add(source.id);
+                        expandedOrderIds.delete(target.id);
+                        saveDB();
+                        beepAndVibrate();
+                        document.getElementById('modal-merge-order').classList.add('hidden');
+                        renderActiveOrders();
+                        showToast(`Объединено с «${target.guestName}»`);
+                    };
+                });
+                document.getElementById('modal-merge-order').classList.remove('hidden');
+            }
+            document.getElementById('btn-close-merge-order').addEventListener('click', () => {
+                document.getElementById('modal-merge-order').classList.add('hidden');
+            });
+
+            // --- Разделить счёт ---
+            function setSplitMode(mode) {
+                const isNew = mode === 'new';
+                document.getElementById('split-mode-new').className = `py-2 rounded-lg text-xs transition ${isNew ? 'font-bold bg-amber-500 text-zinc-950' : 'font-semibold text-zinc-400'}`;
+                document.getElementById('split-mode-pay').className = `py-2 rounded-lg text-xs transition ${!isNew ? 'font-bold bg-emerald-500 text-zinc-950' : 'font-semibold text-zinc-400'}`;
+                document.getElementById('split-panel-new').classList.toggle('hidden', !isNew);
+                document.getElementById('split-panel-pay').classList.toggle('hidden', isNew);
+            }
+            document.getElementById('split-mode-new').addEventListener('click', () => setSplitMode('new'));
+            document.getElementById('split-mode-pay').addEventListener('click', () => setSplitMode('pay'));
+
+            function getSplitSelectedTotal() {
+                const order = state.activeOrders.find(o => o.id === pendingSplitOrderId);
+                if (!order) return 0;
+                return (order.items || []).reduce((sum, item, idx) => sum + item.price * (splitQtyDraft[idx] || 0), 0);
+            }
+
+            function renderSplitItems() {
+                const order = state.activeOrders.find(o => o.id === pendingSplitOrderId);
+                if (!order) return;
+                const list = document.getElementById('split-items-list');
+                list.innerHTML = (order.items || []).map((item, idx) => {
+                    const sel = splitQtyDraft[idx] || 0;
+                    return `
+                        <div class="py-2.5 flex items-center justify-between gap-2">
+                            <div class="min-w-0 flex-1">
+                                <div class="text-xs font-medium text-white truncate">${escapeHtml(item.name)}</div>
+                                <div class="text-[11px] text-zinc-500">${fmt(item.price)} ${state.currency} • всего: ${item.qty} шт</div>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <button data-split-dec="${idx}" class="w-7 h-7 rounded-lg border border-zinc-700 bg-zinc-900 text-white font-bold">−</button>
+                                <span class="w-6 text-center text-xs font-bold ${sel > 0 ? 'text-amber-400' : 'text-zinc-500'}">${sel}</span>
+                                <button data-split-inc="${idx}" class="w-7 h-7 rounded-lg border border-zinc-700 bg-zinc-900 text-white font-bold">+</button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+                const selTotal = getSplitSelectedTotal();
+                document.getElementById('split-selected-total').textContent = fmtMoney(selTotal);
+                updateSplitChange();
+
+                list.querySelectorAll('[data-split-dec]').forEach(b => b.onclick = () => {
+                    const i = Number(b.dataset.splitDec);
+                    if ((splitQtyDraft[i] || 0) > 0) splitQtyDraft[i] -= 1;
+                    renderSplitItems();
+                });
+                list.querySelectorAll('[data-split-inc]').forEach(b => b.onclick = () => {
+                    const i = Number(b.dataset.splitInc);
+                    const max = order.items[i].qty;
+                    if ((splitQtyDraft[i] || 0) < max) splitQtyDraft[i] = (splitQtyDraft[i] || 0) + 1;
+                    renderSplitItems();
+                });
+            }
+
+            function updateSplitChange() {
+                const change = (parseFloat(document.getElementById('split-cash-received').value) || 0) - getSplitSelectedTotal();
+                const el = document.getElementById('split-cash-change');
+                el.textContent = change > 0 ? fmtMoney(change) : '0.00';
+                el.classList.toggle('text-emerald-400', change > 0);
+            }
+            document.getElementById('split-cash-received').addEventListener('input', updateSplitChange);
+
+            function openSplitOrderModal(orderId) {
+                const order = state.activeOrders.find(o => o.id === orderId);
+                if (!order || !(order.items || []).length) return;
+                pendingSplitOrderId = orderId;
+                splitQtyDraft = {};
+                state.splitPayMethod = 'cash';
+                document.getElementById('split-source-name').textContent = order.guestName;
+                document.getElementById('split-new-guest').value = '';
+                document.getElementById('split-debt-guest').value = order.guestName || '';
+                document.getElementById('split-cash-received').value = '';
+                document.getElementById('split-cash-box').classList.remove('hidden');
+                document.getElementById('split-debt-box').classList.add('hidden');
+                setSplitMode('new');
+                renderSplitItems();
+                document.getElementById('modal-split-order').classList.remove('hidden');
+            }
+            document.getElementById('btn-close-split-order').addEventListener('click', () => {
+                document.getElementById('modal-split-order').classList.add('hidden');
+            });
+
+            document.querySelectorAll('.split-pay-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.splitPayMethod = btn.dataset.splitPay;
+                    document.querySelectorAll('.split-pay-btn').forEach(b => {
+                        const active = b.dataset.splitPay === state.splitPayMethod;
+                        b.classList.toggle('bg-emerald-500', active);
+                        b.classList.toggle('text-zinc-950', active);
+                        b.classList.toggle('border-emerald-500', active);
+                        b.classList.toggle('bg-zinc-900', !active);
+                        b.classList.toggle('text-zinc-300', !active);
+                        b.classList.toggle('border-zinc-700', !active);
+                    });
+                    document.getElementById('split-cash-box').classList.toggle('hidden', state.splitPayMethod !== 'cash');
+                    document.getElementById('split-debt-box').classList.toggle('hidden', state.splitPayMethod !== 'debt');
+                });
+            });
+
+            function extractSplitItems(order) {
+                const moved = [];
+                const remaining = [];
+                (order.items || []).forEach((item, idx) => {
+                    const qty = splitQtyDraft[idx] || 0;
+                    if (qty > 0) moved.push({ ...item, qty });
+                    if (item.qty - qty > 0) remaining.push({ ...item, qty: item.qty - qty });
+                });
+                return { moved, remaining };
+            }
+
+            document.getElementById('btn-split-to-new').addEventListener('click', () => {
+                const order = state.activeOrders.find(o => o.id === pendingSplitOrderId);
+                if (!order) return;
+                const { moved, remaining } = extractSplitItems(order);
+                if (moved.length === 0) { showToast('Выберите хотя бы 1 позицию'); return; }
+                const newGuest = document.getElementById('split-new-guest').value.trim();
+                if (!newGuest) { showToast('Введите имя гостя / ПК'); return; }
+
+                order.items = remaining;
+                if (order.items.length === 0) state.activeOrders = state.activeOrders.filter(o => o.id !== order.id);
+                state.activeOrders.unshift({
+                    id: uid('ord'),
+                    guestName: newGuest,
+                    note: `отделено от ${order.guestName}`,
+                    createdAt: new Date().toISOString(),
+                    items: moved
+                });
+                saveDB();
+                beepAndVibrate();
+                document.getElementById('modal-split-order').classList.add('hidden');
+                renderActiveOrders();
+                showToast(`Создан новый счёт: ${newGuest}`);
+            });
+
+            document.getElementById('btn-split-pay-now').addEventListener('click', () => {
+                const order = state.activeOrders.find(o => o.id === pendingSplitOrderId);
+                if (!order) return;
+                const { moved, remaining } = extractSplitItems(order);
+                if (moved.length === 0) { showToast('Выберите хотя бы 1 позицию'); return; }
+                const total = moved.reduce((s, i) => s + i.price * i.qty, 0);
+                const profit = moved.reduce((s, i) => s + (i.price - i.cost) * i.qty, 0);
+                let guestName = order.guestName;
+
+                if (state.splitPayMethod === 'debt') {
+                    guestName = document.getElementById('split-debt-guest').value.trim() || order.guestName;
+                    state.debts.unshift({
+                        id: uid('debt'),
+                        guestName,
+                        amount: Number(total.toFixed(2)),
+                        note: `часть счёта ${order.guestName}`,
+                        date: new Date().toISOString(),
+                        items: moved
+                    });
+                }
+
+                state.sales.unshift({
+                    id: uid('sale'),
+                    date: new Date().toISOString(),
+                    guestName,
+                    items: moved,
+                    total: Number(total.toFixed(2)),
+                    profit: Number(profit.toFixed(2)),
+                    paymentMethod: state.splitPayMethod
+                });
+                order.items = remaining;
+                if (order.items.length === 0) state.activeOrders = state.activeOrders.filter(o => o.id !== order.id);
+                saveDB();
+                beepAndVibrate();
+                document.getElementById('modal-split-order').classList.add('hidden');
+                renderOrdersTab();
+                showToast(state.splitPayMethod === 'debt' ? `В долг записано: ${guestName}` : `Оплачено: ${fmtMoney(total)} ${state.currency}`);
+            });
+
+            // --- КНИГА ДОЛЖНИКОВ ---
+            function renderDebts() {
+                const list = document.getElementById('debts-list');
+                const totalDebt = state.debts.reduce((s, d) => s + (Number(d.amount) || 0), 0);
+                document.getElementById('debts-total-sum').textContent = fmtMoney(totalDebt);
+                updateOrdersBadge();
+
+                if (state.debts.length === 0) {
+                    list.innerHTML = `<div class="bg-[#141417] border border-zinc-800 rounded-2xl py-12 text-center text-zinc-500 text-sm">Должников нет</div>`;
+                    return;
+                }
+
+                list.innerHTML = state.debts.map(debt => {
+                    const d = new Date(debt.date);
+                    const dateStr = `${d.toLocaleDateString('ru-RU')} ${d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
+                    const isExp = expandedDebtIds.has(debt.id);
+                    return `
+                        <div class="bg-[#141417] border ${isExp ? 'border-rose-500/50' : 'border-zinc-800'} rounded-2xl overflow-hidden transition">
+                            <button type="button" data-debt-toggle="${debt.id}" class="w-full px-4 py-3 flex items-center justify-between gap-2 text-left active:bg-zinc-900/80 transition">
+                                <div class="min-w-0">
+                                    <div class="text-sm font-bold text-white truncate">${escapeHtml(debt.guestName)}</div>
+                                    <div class="text-[11px] text-zinc-500">${dateStr}</div>
+                                </div>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <div class="text-sm font-extrabold text-rose-400">${fmtMoney(debt.amount)} <span class="text-[10px] font-normal text-zinc-500">${state.currency}</span></div>
+                                    <svg class="w-4 h-4 text-zinc-500 transition-transform ${isExp ? 'rotate-180 text-rose-400' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                                    </svg>
+                                </div>
+                            </button>
+
+                            <div class="${isExp ? 'block' : 'hidden'} px-3.5 pb-3.5 pt-2 space-y-2.5 border-t border-zinc-800/80">
+                                ${debt.note ? `<div class="text-xs text-zinc-400">Комментарий: <span class="text-zinc-200">${escapeHtml(debt.note)}</span></div>` : ''}
+                                ${(debt.items && debt.items.length) ? `
+                                    <div class="space-y-1 border-y border-zinc-800/80 py-1.5">
+                                        ${debt.items.map(i => `<div class="flex justify-between text-xs text-zinc-400"><span class="truncate pr-2">${escapeHtml(i.name)} × ${i.qty}</span><span>${fmtMoney(i.price * i.qty)}</span></div>`).join('')}
+                                    </div>
+                                ` : ''}
+                                <div class="grid grid-cols-2 gap-2">
+                                    <button data-debt-partial="${debt.id}" class="py-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-xs font-semibold active:scale-95">Частичная оплата</button>
+                                    <button data-debt-full="${debt.id}" class="py-2 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold active:scale-95">Погасить полностью</button>
+                                </div>
+                                <button data-debt-del="${debt.id}" class="w-full py-1 text-[11px] text-zinc-500 hover:text-rose-400">Удалить запись</button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+                list.querySelectorAll('[data-debt-toggle]').forEach(btn => {
+                    btn.onclick = () => {
+                        const id = btn.dataset.debtToggle;
+                        if (expandedDebtIds.has(id)) expandedDebtIds.delete(id);
+                        else expandedDebtIds.add(id);
+                        renderDebts();
+                    };
+                });
+
+                list.querySelectorAll('[data-debt-full]').forEach(btn => {
+                    btn.onclick = () => {
+                        const debt = state.debts.find(d => d.id === btn.dataset.debtFull);
+                        if (!debt) return;
+                        state.sales.unshift({
+                            id: uid('sale'),
+                            date: new Date().toISOString(),
+                            guestName: `${debt.guestName} (погашение долга)`,
+                            items: [{ name: 'Погашение долга', price: debt.amount, cost: 0, qty: 1 }],
+                            total: Number(debt.amount.toFixed(2)),
+                            profit: 0,
+                            paymentMethod: 'cash'
+                        });
+                        state.debts = state.debts.filter(d => d.id !== debt.id);
+                        saveDB();
+                        beepAndVibrate();
+                        renderDebts();
+                        showToast(`Долг погашен: ${debt.guestName}`);
+                    };
+                });
+
+                list.querySelectorAll('[data-debt-partial]').forEach(btn => {
+                    btn.onclick = () => {
+                        const debt = state.debts.find(d => d.id === btn.dataset.debtPartial);
+                        if (!debt) return;
+                        pendingPartialDebtId = debt.id;
+                        document.getElementById('partial-debt-info').textContent = `${debt.guestName} • остаток: ${fmtMoney(debt.amount)} ${state.currency}`;
+                        document.getElementById('partial-debt-amount').value = '';
+                        document.getElementById('modal-partial-debt').classList.remove('hidden');
+                    };
+                });
+
+                list.querySelectorAll('[data-debt-del]').forEach(btn => {
+                    btn.onclick = () => {
+                        state.debts = state.debts.filter(d => d.id !== btn.dataset.debtDel);
+                        saveDB();
+                        renderDebts();
+                        showToast('Запись удалена');
+                    };
+                });
+            }
+
+            // Ручное добавление долга
+            document.getElementById('btn-add-manual-debt').addEventListener('click', () => {
+                document.getElementById('manual-debt-name').value = '';
+                document.getElementById('manual-debt-amount').value = '';
+                document.getElementById('manual-debt-note').value = '';
+                document.getElementById('modal-manual-debt').classList.remove('hidden');
+            });
+            document.getElementById('btn-close-manual-debt').addEventListener('click', () => {
+                document.getElementById('modal-manual-debt').classList.add('hidden');
+            });
+            document.getElementById('btn-save-manual-debt').addEventListener('click', () => {
+                const guestName = document.getElementById('manual-debt-name').value.trim();
+                const amount = parseFloat(document.getElementById('manual-debt-amount').value);
+                const note = document.getElementById('manual-debt-note').value.trim();
+                if (!guestName || !amount || amount <= 0) {
+                    showToast('Укажите имя и сумму долга');
+                    return;
+                }
+                state.debts.unshift({
+                    id: uid('debt'),
+                    guestName,
+                    amount: Number(amount.toFixed(2)),
+                    note,
+                    date: new Date().toISOString(),
+                    items: []
+                });
+                saveDB();
+                document.getElementById('modal-manual-debt').classList.add('hidden');
+                renderDebts();
+                showToast(`Долг записан: ${guestName}`);
+            });
+
+            // Частичная оплата долга
+            document.getElementById('btn-partial-debt-cancel').addEventListener('click', () => {
+                document.getElementById('modal-partial-debt').classList.add('hidden');
+            });
+            document.getElementById('btn-partial-debt-save').addEventListener('click', () => {
+                const debt = state.debts.find(d => d.id === pendingPartialDebtId);
+                const paySum = parseFloat(document.getElementById('partial-debt-amount').value);
+                if (!debt || !paySum || paySum <= 0) {
+                    showToast('Введите корректную сумму');
+                    return;
+                }
+                const actualPay = Math.min(paySum, Number(debt.amount));
+                debt.amount = Number((Number(debt.amount) - actualPay).toFixed(2));
+                state.sales.unshift({
+                    id: uid('sale'),
+                    date: new Date().toISOString(),
+                    guestName: `${debt.guestName} (часть долга)`,
+                    items: [{ name: 'Погашение долга (часть)', price: actualPay, cost: 0, qty: 1 }],
+                    total: Number(actualPay.toFixed(2)),
+                    profit: 0,
+                    paymentMethod: 'cash'
+                });
+                if (debt.amount <= 0.001) {
+                    state.debts = state.debts.filter(d => d.id !== debt.id);
+                    showToast(`Долг полностью погашен: ${debt.guestName}`);
+                } else {
+                    showToast(`Погашено ${fmtMoney(actualPay)} ${state.currency}`);
+                }
+                saveDB();
+                beepAndVibrate();
+                document.getElementById('modal-partial-debt').classList.add('hidden');
+                renderDebts();
+            });
+
+            // Подтверждение отмены заказа
+            document.getElementById('btn-cancel-order-no').addEventListener('click', () => {
+                pendingCancelOrderId = null;
+                document.getElementById('modal-cancel-order').classList.add('hidden');
+            });
+            document.getElementById('btn-cancel-order-yes').addEventListener('click', () => {
+                const order = state.activeOrders.find(o => o.id === pendingCancelOrderId);
+                if (order) {
+                    (order.items || []).forEach(item => {
+                        const prod = state.products.find(p => p.id === item.productId || p.name === item.name);
+                        if (prod) prod.stock = Number(((Number(prod.stock) || 0) + item.qty).toFixed(2));
+                    });
+                    state.activeOrders = state.activeOrders.filter(o => o.id !== order.id);
+                    if (state.targetOrderId === order.id) state.targetOrderId = null;
+                    saveDB();
+                    renderActiveOrders();
+                    updateTargetOrderBanner();
+                    showToast(`Заказ отменён, товары возвращены`);
+                }
+                pendingCancelOrderId = null;
+                document.getElementById('modal-cancel-order').classList.add('hidden');
+            });
+
+            // --- 2. СКЛАД И ПОПОЛНЕНИЕ (ПРИХОД) ---
+            function renderProducts() {
+                const q = document.getElementById('products-search').value.trim().toLowerCase();
+                const filtered = state.products.filter(p =>
+                    p.name.toLowerCase().includes(q) || (p.barcode && p.barcode.toLowerCase().includes(q)) || (p.category && p.category.toLowerCase().includes(q))
+                );
+                const totalValue = state.products.reduce((s, p) => s + Math.max(0, Number(p.stock) || 0) * (Number(p.cost) || Number(p.price) || 0), 0);
+                document.getElementById('products-total-count').textContent = filtered.length;
+                document.getElementById('products-total-value').textContent = fmt(totalValue);
+
+                const container = document.getElementById('products-list');
+                if (filtered.length === 0) {
+                    container.innerHTML = `<div class="py-10 text-center text-zinc-500 text-sm">Товары не найдены</div>`;
+                    return;
+                }
+
+                container.innerHTML = filtered.map(p => {
+                    const badge = getStockBadge(p.stock);
+                    return `
+                        <div class="bg-[#141417] border border-zinc-800 rounded-xl p-2.5 flex items-center gap-3">
+                            <div class="w-12 h-12 rounded-lg overflow-hidden shrink-0 border border-zinc-800">
+                                ${getProductVisualHtml(p, 'h-12')}
+                            </div>
+                            <button data-edit-prod="${p.id}" class="flex-1 min-w-0 text-left">
+                                <div class="text-sm font-semibold text-white truncate">${escapeHtml(p.name)}</div>
+                                <div class="text-[11px] text-zinc-400 flex items-center gap-1.5 mt-0.5">
+                                    <span class="px-1.5 py-0.2 rounded border text-[10px] ${badge.cls}">${badge.label}</span>
+                                    <span>•</span>
+                                    <span>${fmt(p.price)} ${state.currency}</span>
+                                </div>
+                            </button>
+                            <button data-quick-restock="${p.id}" class="px-2.5 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-[11px] font-semibold whitespace-nowrap active:scale-95 transition">
+                                + Приход
+                            </button>
+                        </div>
+                    `;
+                }).join('');
+
+                container.querySelectorAll('[data-edit-prod]').forEach(btn => {
+                    btn.onclick = () => {
+                        const p = state.products.find(x => x.id === btn.dataset.editProd);
+                        if (p) openProductModal(p);
+                    };
+                });
+                container.querySelectorAll('[data-quick-restock]').forEach(btn => {
+                    btn.onclick = () => openRestockModal(btn.dataset.quickRestock);
+                });
+            }
+
+            document.getElementById('products-search').addEventListener('input', renderProducts);
+
+            // Модальное окно Прихода
+            const modalRestock = document.getElementById('modal-restock');
+            const restockSelect = document.getElementById('restock-product');
+
+            function updateRestockStockHint() {
+                const p = state.products.find(x => x.id === restockSelect.value);
+                document.getElementById('restock-current-stock').textContent = p
+                    ? `Текущий остаток: ${fmt(p.stock)} шт • закупка: ${fmt(p.cost)} ${state.currency}`
+                    : 'Текущий остаток: —';
+            }
+
+            function openRestockModal(preselectId = '') {
+                restockSelect.innerHTML = state.products.map(p =>
+                    `<option value="${p.id}">${escapeHtml(p.name)} (${fmt(p.stock)} шт)</option>`
+                ).join('');
+                if (preselectId && state.products.some(p => p.id === preselectId)) {
+                    restockSelect.value = preselectId;
+                }
+                document.getElementById('restock-qty').value = '';
+                document.getElementById('restock-cost').value = '';
+                document.getElementById('restock-note').value = '';
+                updateRestockStockHint();
+                modalRestock.classList.remove('hidden');
+            }
+
+            restockSelect.addEventListener('change', updateRestockStockHint);
+            document.getElementById('btn-open-restock').addEventListener('click', () => openRestockModal());
+            document.getElementById('btn-close-restock').addEventListener('click', () => modalRestock.classList.add('hidden'));
+            document.getElementById('btn-scan-restock').addEventListener('click', () => openScanner('restock'));
+
+            document.getElementById('form-restock').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const prodId = restockSelect.value;
+                const qty = parseFloat(document.getElementById('restock-qty').value);
+                const newCostRaw = document.getElementById('restock-cost').value;
+                const note = document.getElementById('restock-note').value.trim();
+
+                const p = state.products.find(x => x.id === prodId);
+                if (!p || !qty || qty <= 0) return;
+
+                const oldStock = Number(p.stock) || 0;
+                const newStock = Number((oldStock + qty).toFixed(2));
+                p.stock = newStock;
+
+                const costUsed = newCostRaw !== '' ? (parseFloat(newCostRaw) || 0) : (Number(p.cost) || 0);
+                if (newCostRaw !== '') p.cost = costUsed;
+
+                state.restocks.unshift({
+                    id: uid('rst'),
+                    date: new Date().toISOString(),
+                    productId: p.id,
+                    productName: p.name,
+                    qty,
+                    cost: costUsed,
+                    oldStock,
+                    newStock,
+                    note
+                });
+
+                saveDB();
+                beepAndVibrate();
+                modalRestock.classList.add('hidden');
+                renderProducts();
+                showToast(`Приход: ${p.name} (+${fmt(qty)})`);
+            });
+
+            // Модальное окно товара + сжатие фото
+            const modalProduct = document.getElementById('modal-product');
+            const photoPreview = document.getElementById('prod-photo-preview');
+            const btnRemovePhoto = document.getElementById('btn-remove-photo');
+
+            function setPhotoPreview(dataUrl) {
+                document.getElementById('prod-image-data').value = dataUrl || '';
+                if (dataUrl) {
+                    photoPreview.innerHTML = `<img src="${dataUrl}" class="w-full h-full object-cover">`;
+                    btnRemovePhoto.classList.remove('hidden');
+                } else {
+                    photoPreview.textContent = 'Фото';
+                    btnRemovePhoto.classList.add('hidden');
+                }
+            }
+
+            document.getElementById('prod-photo-input').addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        const maxSize = 360;
+                        let w = img.width, h = img.height;
+                        if (w > h && w > maxSize) { h = Math.round(h * maxSize / w); w = maxSize; }
+                        else if (h > maxSize) { w = Math.round(w * maxSize / h); h = maxSize; }
+                        canvas.width = w;
+                        canvas.height = h;
+                        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                        setPhotoPreview(canvas.toDataURL('image/jpeg', 0.72));
+                    };
+                    img.src = ev.target.result;
+                };
+                reader.readAsDataURL(file);
+                e.target.value = '';
+            });
+            btnRemovePhoto.addEventListener('click', () => setPhotoPreview(''));
+
+            function openProductModal(product = null, prefillBarcode = '') {
+                document.getElementById('product-modal-title').textContent = product ? 'Редактировать товар' : 'Новый товар';
+                document.getElementById('prod-id').value = product ? product.id : '';
+                document.getElementById('prod-name').value = product ? product.name : '';
+                document.getElementById('prod-category').value = product ? (product.category || '') : '';
+                document.getElementById('prod-barcode').value = product ? (product.barcode || '') : prefillBarcode;
+                document.getElementById('prod-cost').value = product && product.cost ? product.cost : '';
+                document.getElementById('prod-price').value = product ? product.price : '';
+                document.getElementById('prod-stock').value = product ? product.stock : '';
+                setPhotoPreview(product ? (product.image || '') : '');
+                document.getElementById('btn-delete-product').classList.toggle('hidden', !product);
+                modalProduct.classList.remove('hidden');
+            }
+
+            document.getElementById('btn-add-product').addEventListener('click', () => openProductModal());
+            document.getElementById('btn-close-product-modal').addEventListener('click', () => modalProduct.classList.add('hidden'));
+            document.getElementById('btn-scan-for-product').addEventListener('click', () => openScanner('product'));
+
+            document.getElementById('form-product').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const id = document.getElementById('prod-id').value;
+                const data = {
+                    id: id || uid('p'),
+                    name: document.getElementById('prod-name').value.trim(),
+                    category: document.getElementById('prod-category').value.trim(),
+                    barcode: document.getElementById('prod-barcode').value.trim(),
+                    cost: parseFloat(document.getElementById('prod-cost').value) || 0,
+                    price: parseFloat(document.getElementById('prod-price').value) || 0,
+                    stock: parseFloat(document.getElementById('prod-stock').value) || 0,
+                    image: document.getElementById('prod-image-data').value || ''
+                };
+                if (!data.name) return;
+
+                if (id) {
+                    const idx = state.products.findIndex(p => p.id === id);
+                    if (idx !== -1) state.products[idx] = data;
+                    showToast('Товар обновлён');
+                } else {
+                    state.products.unshift(data);
+                    showToast('Товар добавлен');
+                }
+                saveDB();
+                modalProduct.classList.add('hidden');
+                renderProducts();
+                renderStorefront();
+            });
+
+            document.getElementById('btn-delete-product').addEventListener('click', () => {
+                const id = document.getElementById('prod-id').value;
+                if (!id) return;
+                state.products = state.products.filter(p => p.id !== id);
+                saveDB();
+                modalProduct.classList.add('hidden');
+                renderProducts();
+                renderStorefront();
+                showToast('Товар удалён');
+            });
+
+            // --- 3. ИНВЕНТАРИЗАЦИЯ (РЕВИЗИЯ) ---
+            function renderInventory() {
+                const q = document.getElementById('inventory-search').value.trim().toLowerCase();
+                const filtered = state.products.filter(p =>
+                    p.name.toLowerCase().includes(q) || (p.barcode && p.barcode.toLowerCase().includes(q))
+                );
+
+                let checked = 0, diffCostSum = 0, diffPriceSum = 0;
+                state.products.forEach(p => {
+                    if (state.inventoryDraft[p.id] !== undefined) {
+                        checked += 1;
+                        const diff = state.inventoryDraft[p.id] - (Number(p.stock) || 0);
+                        diffCostSum += diff * (Number(p.cost) || 0);
+                        diffPriceSum += diff * (Number(p.price) || 0);
+                    }
+                });
+
+                document.getElementById('inv-checked-count').textContent = checked;
+                document.getElementById('inv-total-count').textContent = state.products.length;
+                const elCost = document.getElementById('inv-diff-cost');
+                const elPrice = document.getElementById('inv-diff-price');
+                elCost.textContent = `${diffCostSum > 0 ? '+' : ''}${fmt(diffCostSum)} ${state.currency}`;
+                elCost.className = `text-sm font-bold mt-0.5 ${diffCostSum > 0 ? 'text-emerald-400' : diffCostSum < 0 ? 'text-rose-400' : 'text-zinc-300'}`;
+                elPrice.textContent = `${diffPriceSum > 0 ? '+' : ''}${fmt(diffPriceSum)} ${state.currency}`;
+                elPrice.className = `text-sm font-bold mt-0.5 ${diffPriceSum > 0 ? 'text-emerald-400' : diffPriceSum < 0 ? 'text-rose-400' : 'text-zinc-300'}`;
+                document.getElementById('btn-inv-apply').disabled = checked === 0;
+
+                const list = document.getElementById('inventory-list');
+                list.innerHTML = filtered.map(p => {
+                    const hasDraft = state.inventoryDraft[p.id] !== undefined;
+                    const actual = hasDraft ? state.inventoryDraft[p.id] : '';
+                    const stock = Number(p.stock) || 0;
+                    const diff = hasDraft ? Number((actual - stock).toFixed(2)) : 0;
+                    const diffBadge = !hasDraft
+                        ? `<span class="text-[10px] text-zinc-500">не проверен</span>`
+                        : diff > 0
+                            ? `<span class="text-[10px] font-semibold text-emerald-400">+${fmt(diff)} излишек</span>`
+                            : diff < 0
+                                ? `<span class="text-[10px] font-semibold text-rose-400">${fmt(diff)} недостача</span>`
+                                : `<span class="text-[10px] text-zinc-400">сходится</span>`;
+
+                    return `
+                        <div class="bg-[#141417] border ${hasDraft ? 'border-cyan-500/40' : 'border-zinc-800'} rounded-xl p-3 flex items-center justify-between gap-2">
+                            <div class="min-w-0 flex-1">
+                                <div class="text-sm font-medium text-white truncate">${escapeHtml(p.name)}</div>
+                                <div class="text-[11px] text-zinc-400 flex items-center gap-2 mt-0.5">
+                                    <span>Учёт: <strong class="text-zinc-200">${fmt(stock)}</strong></span>
+                                    <span>•</span>
+                                    ${diffBadge}
+                                </div>
+                            </div>
+                            <input
+                                type="number"
+                                inputmode="decimal"
+                                step="any"
+                                data-inv-id="${p.id}"
+                                value="${actual}"
+                                placeholder="Факт"
+                                class="w-20 bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-2 text-sm font-bold text-center text-white focus:outline-none focus:border-cyan-500 select-text"
+                            >
+                        </div>
+                    `;
+                }).join('');
+
+                list.querySelectorAll('[data-inv-id]').forEach(inp => {
+                    inp.addEventListener('change', () => {
+                        const val = inp.value.trim();
+                        if (val === '') delete state.inventoryDraft[inp.dataset.invId];
+                        else state.inventoryDraft[inp.dataset.invId] = parseFloat(val) || 0;
+                        renderInventory();
+                    });
+                });
+            }
+
+            document.getElementById('inventory-search').addEventListener('input', renderInventory);
+            document.getElementById('btn-scan-inventory').addEventListener('click', () => openScanner('inventory'));
+            document.getElementById('btn-inv-reset').addEventListener('click', () => {
+                state.inventoryDraft = {};
+                renderInventory();
+            });
+
+            document.getElementById('inv-mode-inc').addEventListener('click', () => {
+                state.inventoryScanMode = 'inc';
+                document.getElementById('inv-mode-inc').className = 'py-1.5 px-2 rounded-lg text-[11px] font-medium border border-cyan-500/50 bg-cyan-500/15 text-cyan-300 transition';
+                document.getElementById('inv-mode-input').className = 'py-1.5 px-2 rounded-lg text-[11px] font-medium border border-zinc-800 bg-zinc-900 text-zinc-400 transition';
+            });
+            document.getElementById('inv-mode-input').addEventListener('click', () => {
+                state.inventoryScanMode = 'input';
+                document.getElementById('inv-mode-input').className = 'py-1.5 px-2 rounded-lg text-[11px] font-medium border border-cyan-500/50 bg-cyan-500/15 text-cyan-300 transition';
+                document.getElementById('inv-mode-inc').className = 'py-1.5 px-2 rounded-lg text-[11px] font-medium border border-zinc-800 bg-zinc-900 text-zinc-400 transition';
+            });
+
+            document.getElementById('btn-inv-apply').addEventListener('click', () => {
+                const items = [];
+                let totalDiffCost = 0, totalDiffPrice = 0;
+
+                Object.keys(state.inventoryDraft).forEach(pid => {
+                    const p = state.products.find(x => x.id === pid);
+                    if (!p) return;
+                    const oldStock = Number(p.stock) || 0;
+                    const actualStock = Number(state.inventoryDraft[pid]) || 0;
+                    const diff = Number((actualStock - oldStock).toFixed(2));
+                    p.stock = actualStock;
+                    totalDiffCost += diff * (Number(p.cost) || 0);
+                    totalDiffPrice += diff * (Number(p.price) || 0);
+                    items.push({ name: p.name, oldStock, actualStock, diff });
+                });
+
+                if (items.length === 0) return;
+
+                state.inventories.unshift({
+                    id: uid('inv'),
+                    date: new Date().toISOString(),
+                    items,
+                    totalDiffCost: Number(totalDiffCost.toFixed(2)),
+                    totalDiffPrice: Number(totalDiffPrice.toFixed(2))
+                });
+                state.inventoryDraft = {};
+                saveDB();
+                beepAndVibrate();
+                renderInventory();
+                showToast(`Инвентаризация применена (${items.length} поз.)`);
+            });
+
+            // Модалка быстрого ввода факта при сканировании
+            document.getElementById('btn-inv-input-cancel').addEventListener('click', () => {
+                document.getElementById('modal-inv-input').classList.add('hidden');
+            });
+            document.getElementById('btn-inv-input-save').addEventListener('click', () => {
+                if (pendingInvProductId) {
+                    const val = parseFloat(document.getElementById('inv-input-value').value);
+                    if (!isNaN(val)) {
+                        state.inventoryDraft[pendingInvProductId] = val;
+                        renderInventory();
+                    }
+                }
+                document.getElementById('modal-inv-input').classList.add('hidden');
+            });
+
+            // --- 4. ИСТОРИЯ И ОТЧЁТЫ ---
+            document.querySelectorAll('.hist-tab-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.historyTab = btn.dataset.hist;
+                    document.querySelectorAll('.hist-tab-btn').forEach(b => {
+                        const active = b.dataset.hist === state.historyTab;
+                        b.className = `hist-tab-btn py-2 rounded-lg text-xs transition ${active ? 'font-semibold bg-white text-zinc-950' : 'font-medium text-zinc-400'}`;
+                    });
+                    renderHistory();
+                });
+            });
+
+            function renderHistory() {
+                const statsBox = document.getElementById('history-sales-stats');
+                statsBox.classList.toggle('hidden', state.historyTab !== 'sales');
+                const list = document.getElementById('history-list');
+
+                if (state.historyTab === 'sales') {
+                    const todayStr = new Date().toISOString().slice(0, 10);
+                    const todaySales = state.sales.filter(s => s.date && s.date.slice(0, 10) === todayStr);
+                    document.getElementById('stat-count').textContent = todaySales.length;
+                    document.getElementById('stat-revenue').textContent = fmt(todaySales.reduce((s, x) => s + (Number(x.total) || 0), 0));
+                    document.getElementById('stat-profit').textContent = fmt(todaySales.reduce((s, x) => s + (Number(x.profit) || 0), 0));
+
+                    if (state.sales.length === 0) {
+                        list.innerHTML = `<div class="py-10 text-center text-zinc-500 text-sm">Продаж пока нет</div>`;
+                        return;
+                    }
+                    const payLabels = { cash: 'Наличные', card: 'Карта', transfer: 'Перевод', debt: 'В долг' };
+                    list.innerHTML = state.sales.map(s => {
+                        const d = new Date(s.date);
+                        return `
+                            <div class="bg-[#141417] border border-zinc-800 rounded-xl p-3 space-y-2">
+                                <div class="flex items-center justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <div class="text-xs text-zinc-400">${d.toLocaleDateString('ru-RU')} • ${d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</div>
+                                        ${s.guestName ? `<div class="text-xs font-semibold text-amber-400 truncate mt-0.5">${escapeHtml(s.guestName)}</div>` : ''}
+                                    </div>
+                                    <div class="flex items-center gap-1.5 shrink-0">
+                                        <span class="text-[10px] font-semibold px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-200">${payLabels[s.paymentMethod] || 'Наличные'}</span>
+                                        <button data-refund="${s.id}" class="text-[10px] text-rose-400 hover:text-rose-300 px-1.5 py-0.5 border border-rose-500/30 rounded">Возврат</button>
+                                    </div>
+                                </div>
+                                <div class="space-y-1 border-y border-zinc-800/80 py-1.5">
+                                    ${(s.items || []).map(i => `<div class="flex justify-between text-xs text-zinc-400"><span class="truncate pr-2">${escapeHtml(i.name)} × ${i.qty}</span><span>${fmtMoney(i.price * i.qty)}</span></div>`).join('')}
+                                </div>
+                                <div class="flex justify-between items-center">
+                                    <span class="text-xs text-zinc-400">Итого</span>
+                                    <span class="text-sm font-bold text-emerald-400">${fmtMoney(s.total)} ${state.currency}</span>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+
+                    list.querySelectorAll('[data-refund]').forEach(btn => {
+                        btn.onclick = () => {
+                            const sale = state.sales.find(x => x.id === btn.dataset.refund);
+                            if (!sale) return;
+                            // Возвращаем товары на склад
+                            (sale.items || []).forEach(i => {
+                                const p = state.products.find(x => x.id === i.productId || x.name === i.name);
+                                if (p) p.stock = Number(((Number(p.stock) || 0) + i.qty).toFixed(2));
+                            });
+                            state.sales = state.sales.filter(x => x.id !== sale.id);
+                            saveDB();
+                            renderHistory();
+                            showToast('Чек возвращён, остатки восстановлены');
+                        };
+                    });
+                } else if (state.historyTab === 'restocks') {
+                    if (state.restocks.length === 0) {
+                        list.innerHTML = `<div class="py-10 text-center text-zinc-500 text-sm">Приходов пока нет</div>`;
+                        return;
+                    }
+                    list.innerHTML = state.restocks.map(r => {
+                        const d = new Date(r.date);
+                        return `
+                            <div class="bg-[#141417] border border-zinc-800 rounded-xl p-3 space-y-1">
+                                <div class="flex justify-between text-xs text-zinc-400">
+                                    <span>${d.toLocaleDateString('ru-RU')} • ${d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</span>
+                                    <span class="text-emerald-400 font-semibold">+${fmt(r.qty)} шт</span>
+                                </div>
+                                <div class="text-sm font-semibold text-white">${escapeHtml(r.productName)}</div>
+                                <div class="text-[11px] text-zinc-400">Остаток: ${fmt(r.oldStock)} → <strong class="text-white">${fmt(r.newStock)}</strong> • закуп: ${fmt(r.cost)} ${state.currency}</div>
+                                ${r.note ? `<div class="text-[11px] text-zinc-500">${escapeHtml(r.note)}</div>` : ''}
+                            </div>
+                        `;
+                    }).join('');
+                } else {
+                    if (state.inventories.length === 0) {
+                        list.innerHTML = `<div class="py-10 text-center text-zinc-500 text-sm">Актов ревизии пока нет</div>`;
+                        return;
+                    }
+                    list.innerHTML = state.inventories.map(inv => {
+                        const d = new Date(inv.date);
+                        return `
+                            <div class="bg-[#141417] border border-zinc-800 rounded-xl p-3 space-y-2">
+                                <div class="flex justify-between items-center text-xs">
+                                    <span class="text-zinc-400">${d.toLocaleDateString('ru-RU')} • ${d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</span>
+                                    <span class="font-bold ${inv.totalDiffCost >= 0 ? 'text-emerald-400' : 'text-rose-400'}">
+                                        ${inv.totalDiffCost > 0 ? '+' : ''}${fmt(inv.totalDiffCost)} ${state.currency}
+                                    </span>
+                                </div>
+                                <div class="space-y-1 border-t border-zinc-800 pt-1.5">
+                                    ${(inv.items || []).map(i => `
+                                        <div class="flex justify-between text-xs">
+                                            <span class="text-zinc-300 truncate pr-2">${escapeHtml(i.name)} (${fmt(i.oldStock)}→${fmt(i.actualStock)})</span>
+                                            <span class="${i.diff > 0 ? 'text-emerald-400' : i.diff < 0 ? 'text-rose-400' : 'text-zinc-500'} font-semibold">
+                                                ${i.diff > 0 ? '+' : ''}${fmt(i.diff)}
+                                            </span>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                }
+            }
+
+            // Экспорт JSON / CSV и Импорт JSON
+            function downloadFile(content, filename, mime) {
+                const blob = new Blob([content], { type: mime });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+            }
+
+            document.getElementById('btn-export-db').addEventListener('click', () => {
+                downloadFile(JSON.stringify({
+                    currency: state.currency,
+                    products: state.products,
+                    sales: state.sales,
+                    activeOrders: state.activeOrders,
+                    debts: state.debts,
+                    restocks: state.restocks,
+                    inventories: state.inventories
+                }, null, 2), `pos_backup_${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
+                showToast('JSON-копия сохранена');
+            });
+
+            document.getElementById('btn-export-csv').addEventListener('click', () => {
+                const rows = [['Название', 'Категория', 'Штрихкод', 'Закупка', 'Продажа', 'Остаток'].join(';')];
+                state.products.forEach(p => {
+                    rows.push([p.name, p.category || '', p.barcode || '', p.cost || 0, p.price || 0, p.stock || 0].join(';'));
+                });
+                downloadFile('\uFEFF' + rows.join('\n'), `pos_stock_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8');
+                showToast('CSV-таблица остатков сохранена');
+            });
+
+            document.getElementById('input-import-db').addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                    try {
+                        const parsed = JSON.parse(String(reader.result));
+                        if (!Array.isArray(parsed.products)) throw new Error();
+                        state.currency = parsed.currency || state.currency;
+                        state.products = parsed.products;
+                        state.sales = Array.isArray(parsed.sales) ? parsed.sales : [];
+                        state.activeOrders = Array.isArray(parsed.activeOrders) ? parsed.activeOrders : [];
+                        state.debts = Array.isArray(parsed.debts) ? parsed.debts : [];
+                        state.restocks = Array.isArray(parsed.restocks) ? parsed.restocks : [];
+                        state.inventories = Array.isArray(parsed.inventories) ? parsed.inventories : [];
+                        saveDB();
+                        updateCurrencyLabels();
+                        renderStorefront();
+                        renderOrdersTab();
+                        renderProducts();
+                        renderHistory();
+                        showToast('База импортирована');
+                    } catch (_) {
+                        showToast('Ошибка: неверный JSON');
+                    }
+                    e.target.value = '';
+                };
+                reader.readAsText(file);
+            });
+
+            // --- СКАНЕР КАМЕРОЙ ---
+            const modalScanner = document.getElementById('modal-scanner');
+            const nativeVideo = document.getElementById('native-video');
+            const html5Reader = document.getElementById('html5-reader');
+            const scannerOverlay = document.getElementById('scanner-overlay');
+            const scannerErrorBox = document.getElementById('scanner-error-box');
+            const scannerEngineLabel = document.getElementById('scanner-engine-label');
+            const manualBarcodeInput = document.getElementById('manual-barcode-input');
+
+            async function openScanner(mode = 'pos') {
+                scannerMode = mode;
+                manualBarcodeInput.value = '';
+                scannerErrorBox.classList.add('hidden');
+                nativeVideo.classList.add('hidden');
+                html5Reader.classList.add('hidden');
+                scannerOverlay.classList.add('hidden');
+                modalScanner.classList.remove('hidden');
+
+                if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+                    showScannerError('Камера заблокирована (нужен HTTPS).');
+                    return;
+                }
+
+                if ('BarcodeDetector' in window && navigator.mediaDevices?.getUserMedia) {
+                    try {
+                        const formats = await BarcodeDetector.getSupportedFormats();
+                        if (formats?.length) {
+                            const detector = new BarcodeDetector({ formats });
+                            nativeStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+                            nativeVideo.srcObject = nativeStream;
+                            await nativeVideo.play();
+                            nativeVideo.classList.remove('hidden');
+                            scannerOverlay.classList.remove('hidden');
+                            scannerEngineLabel.textContent = 'Нативный сканер активен';
+                            nativeInterval = setInterval(async () => {
+                                if (nativeVideo.readyState < 2) return;
+                                try {
+                                    const codes = await detector.detect(nativeVideo);
+                                    if (codes.length && codes[0].rawValue) handleScannedCode(codes[0].rawValue);
+                                } catch (_) {}
+                            }, 220);
+                            return;
+                        }
+                    } catch (_) {
+                        stopNativeScanner();
+                    }
+                }
+
+                if (window.Html5Qrcode) {
+                    try {
+                        html5Reader.classList.remove('hidden');
+                        scannerOverlay.classList.remove('hidden');
+                        scannerEngineLabel.textContent = 'Сканер (html5-qrcode) активен';
+                        html5QrCode = new Html5Qrcode('html5-reader');
+                        await html5QrCode.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 240, height: 150 } }, handleScannedCode, () => {});
+                        return;
+                    } catch (_) {
+                        stopHtml5Scanner();
+                        showScannerError('Не удалось открыть камеру.');
+                        return;
+                    }
+                }
+                showScannerError('Камера недоступна.');
+            }
+
+            function showScannerError(msg) {
+                document.getElementById('scanner-error-text').textContent = msg;
+                scannerErrorBox.classList.remove('hidden');
+                scannerEngineLabel.textContent = 'Ручной ввод';
+            }
+            function stopNativeScanner() {
+                if (nativeInterval) { clearInterval(nativeInterval); nativeInterval = null; }
+                if (nativeStream) { nativeStream.getTracks().forEach(t => t.stop()); nativeStream = null; }
+                nativeVideo.srcObject = null;
+            }
+            async function stopHtml5Scanner() {
+                if (html5QrCode) {
+                    try { if (html5QrCode.isScanning) await html5QrCode.stop(); html5QrCode.clear(); } catch (_) {}
+                    html5QrCode = null;
+                }
+            }
+            async function closeScanner() {
+                stopNativeScanner();
+                await stopHtml5Scanner();
+                modalScanner.classList.add('hidden');
+            }
+
+            function handleScannedCode(rawCode) {
+                const code = String(rawCode).trim();
+                if (!code) return;
+                const now = Date.now();
+                if (now - lastScanTime < 1200) return;
+                lastScanTime = now;
+
+                beepAndVibrate();
+                closeScanner();
+
+                if (scannerMode === 'product') {
+                    document.getElementById('prod-barcode').value = code;
+                    showToast(`Штрихкод: ${code}`);
+                    return;
+                }
+
+                const product = state.products.find(p => p.barcode === code);
+                if (!product) {
+                    pendingUnknownBarcode = code;
+                    document.getElementById('unknown-barcode-text').textContent = code;
+                    document.getElementById('modal-unknown').classList.remove('hidden');
+                    return;
+                }
+
+                if (scannerMode === 'pos') {
+                    addToCart(product);
+                } else if (scannerMode === 'restock') {
+                    restockSelect.value = product.id;
+                    updateRestockStockHint();
+                    showToast(`Выбран: ${product.name}`);
+                } else if (scannerMode === 'inventory') {
+                    if (state.inventoryScanMode === 'inc') {
+                        state.inventoryDraft[product.id] = (state.inventoryDraft[product.id] || 0) + 1;
+                        renderInventory();
+                        showToast(`${product.name}: факт = ${state.inventoryDraft[product.id]}`);
+                    } else {
+                        pendingInvProductId = product.id;
+                        document.getElementById('inv-input-title').textContent = product.name;
+                        document.getElementById('inv-input-stock').textContent = `По учёту: ${fmt(product.stock)} шт`;
+                        document.getElementById('inv-input-value').value = state.inventoryDraft[product.id] ?? '';
+                        document.getElementById('modal-inv-input').classList.remove('hidden');
+                    }
+                }
+            }
+
+            document.getElementById('btn-scan-pos').addEventListener('click', () => openScanner('pos'));
+            document.getElementById('btn-close-scanner').addEventListener('click', closeScanner);
+            document.getElementById('btn-manual-barcode-ok').addEventListener('click', () => {
+                const code = manualBarcodeInput.value.trim();
+                if (code) { lastScanTime = 0; handleScannedCode(code); }
+            });
+            manualBarcodeInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') { e.preventDefault(); document.getElementById('btn-manual-barcode-ok').click(); }
+            });
+
+            document.getElementById('btn-unknown-cancel').addEventListener('click', () => document.getElementById('modal-unknown').classList.add('hidden'));
+            document.getElementById('btn-unknown-create').addEventListener('click', () => {
+                document.getElementById('modal-unknown').classList.add('hidden');
+                openProductModal(null, pendingUnknownBarcode);
+            });
+
+            // --- Настройки ---
+            const modalSettings = document.getElementById('modal-settings');
+            document.getElementById('btn-open-settings').addEventListener('click', () => {
+                document.getElementById('setting-currency').value = state.currency;
+                modalSettings.classList.remove('hidden');
+            });
+            document.getElementById('btn-close-settings').addEventListener('click', () => modalSettings.classList.add('hidden'));
+            document.getElementById('btn-save-settings').addEventListener('click', () => {
+                state.currency = document.getElementById('setting-currency').value.trim() || 'смн';
+                saveDB();
+                updateCurrencyLabels();
+                renderStorefront();
+                renderProducts();
+                renderInventory();
+                renderHistory();
+                modalSettings.classList.add('hidden');
+                showToast('Настройки сохранены');
+            });
+
+            // Инициализация
+            loadDB();
+            updateCurrencyLabels();
+            renderStorefront();
+            updateFloatingCartBar();
+        })();
+    </script>
+</body>
+</html>
