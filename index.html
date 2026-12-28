@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>POS-касса • Витрина, Склад и Ревизия</title>
     <!-- Tailwind CSS -->
+    <link rel="manifest" href="manifest.json">
+   <meta name="theme-color" content="#0d0d0f">
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Шрифт Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -3191,5 +3193,12 @@
             updateFloatingCartBar();
         })();
     </script>
+       <script>
+     if ('serviceWorker' in navigator) {
+       navigator.serviceWorker.register('./sw.js').catch(() => {});
+     }
+   </script>
+   
+
 </body>
 </html>
