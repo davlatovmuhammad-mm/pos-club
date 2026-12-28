@@ -1,0 +1,19 @@
+{
+"name": "POS Клуб • Офлайн касса",
+"short_name": "POS Клуб",
+"description": "Офлайн POS-касса для компьютерного клуба со сканером штрихкодов",
+"start_url": "./",
+"scope": "./",
+"display": "standalone",
+"orientation": "portrait",
+"background_color": "#0d0d0f",
+"theme_color": "#0d0d0f",
+"icons": [
+{
+"src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='108' fill='%230d0d0f'/%3E%3Crect x='36' y='36' width='440' height='440' rx='84' fill='%2310b981' fill-opacity='0.14' stroke='%2310b981' stroke-width='16'/%3E%3Cpath d='M120 170h32v172h-32zm52 0h18v172h-18zm38 0h34v172h-34zm54 0h18v172h-18zm38 0h36v172h-36zm56 0h18v172h-18z' fill='%2310b981'/%3E%3C/svg%3E",
+"sizes": "512x512",
+"type": "image/svg+xml",
+"purpose": "any maskable"
+}
+]
+}
